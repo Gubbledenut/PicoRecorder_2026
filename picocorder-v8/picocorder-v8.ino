@@ -1,5 +1,5 @@
 /*
- * Picocorder USB + Bluetooth (BLE) MIDI
+ * Picocorder USB + Bluetooth (BLE) MIDI (v8 - Fast scan, Baroque fingerings with bell override and transition filtering)
  * Raspberry Pi Pico W / Pico 2 W Port of KOOP Instruments Teensycorder
  *
  * Hardware:
@@ -11,7 +11,7 @@
  * ============================================================================
  * ARDUINO IDE SETUP (REQUIRED BEFORE UPLOADING)
  * ============================================================================
- *   1. Board: Select "Raspberry Pi Pico 2 W" (or "Raspberry Pi Pico W")
+ *   1. Tools -> Board -> Raspberry Pi Pico/RP2040/RP2350 -> "Raspberry Pi Pico 2 W"
  *   2. Tools -> USB Stack: Select "Adafruit TinyUSB"
  *   3. Tools -> IP/Bluetooth Stack: Select "IPv4 + Bluetooth"
  *   4. Libraries Required:
@@ -66,9 +66,14 @@
  *    Lower Set - Top R   --->  Pico GP11  [Physical Pin 15]  (MIDI Ch -1)
  *    Lower Set - Bot L   --->  Pico GP12  [Physical Pin 16]  (Aux 1 - Configurable Below)
  *    Lower Set - Bot R   --->  Pico GP13  [Physical Pin 17]  (Aux 2 - Configurable Below)
- *    Meta Button         --->  Pico GP14  [Physical Pin 19]  (Reset / All Notes Off)
+ *    Meta Button         --->  Pico GP14  [Physical Pin 19]  (Reset / Recalibrate Touch)
  * ============================================================================
  */
+
+// Ensure Control Surface recognizes Pico W / Pico 2 W CYW43 BTstack when IPv4 + Bluetooth is enabled
+#if defined(ENABLE_BLUETOOTH) && !defined(ARDUINO_RASPBERRY_PI_PICO_W)
+  #define ARDUINO_RASPBERRY_PI_PICO_W 1
+#endif
 
 #include <Wire.h>
 #include <Adafruit_MPR121.h>
@@ -112,7 +117,7 @@ const int MOD_WHEEL_AMOUNT  = 90;   // Range: 0 to 127 (CC 1 vibrato depth when 
 USBMIDI_Interface midi_usb;
 BluetoothMIDI_Interface midi_ble;
 
-// --- MPR121 Setup ---
+// --- MPR121 Software Self-Calibrating Touch Setup ---
 Adafruit_MPR121 cap = Adafruit_MPR121();
 #define I2C_SDA_PIN 4
 #define I2C_SCL_PIN 5
@@ -121,7 +126,7 @@ Adafruit_MPR121 cap = Adafruit_MPR121();
 #define PRESSURE_PIN 26           // GP26 = ADC0
 const int BREATH_THRESHOLD = 210; // ~0.17V after divider (just above ~149 zero-breath baseline)
 const int BREATH_MAX       = 1050;// ~0.85V after divider (~2.6 kPa strong blow; adjust to taste)
-const int SMOOTH_SAMPLES   = 8;
+const int SMOOTH_SAMPLES   = 3;
 int breathReadings[SMOOTH_SAMPLES];
 int readIndex = 0;
 long breathTotal = 0;
@@ -255,6 +260,58 @@ void sendDualProgramChange(uint8_t program) {
   midi_ble.sendProgramChange(addr);
 }
 
+// Keep hands clear while the MPR121 establishes its baseline.
+int rest[12], drops[12];
+uint16_t activePads = 0;
+
+int padSignal(uint8_t i) {
+  return (int)cap.baselineData(i) - (int)cap.filteredData(i);
+}
+
+bool readBlock(uint8_t reg, uint8_t *data, uint8_t count) {
+  Wire.beginTransmission(0x5A);
+  Wire.write(reg);
+  if (Wire.endTransmission(false) != 0) return false;
+  if (Wire.requestFrom((uint8_t)0x5A, count) != count) return false;
+  for (int i = 0; i < count; ++i) data[i] = Wire.read();
+  return true;
+}
+
+uint16_t readPads() {
+  uint8_t filtered[24], baseline[12];
+  if (!readBlock(MPR121_FILTDATA_0L, filtered, 24) ||
+      !readBlock(MPR121_BASELINE_0, baseline, 12)) {
+    Wire.setClock(100000); // Fall back for longer wiring.
+    activePads = 0;
+    return 0;
+  }
+  for (int i = 0; i < 12; ++i) {
+    int value = filtered[2*i] | (filtered[2*i+1] << 8);
+    drops[i] = (baseline[i] << 2) - value - rest[i];
+    if (drops[i] >= 5) activePads |= (1u << i);
+    else if (drops[i] <= 3) activePads &= ~(1u << i);
+  }
+  return activePads;
+}
+
+void calibrateTouchPads() {
+  while (!cap.begin(0x5A, &Wire, 5, 3)) {
+    if (Serial) Serial.println("MPR121 missing at 0x5A. Check GP4 SDA and GP5 SCL.");
+    delay(1000);
+  }
+  Wire.setClock(400000);
+  delay(1200);
+  int sums[12] = {};
+  for (int sample = 0; sample < 32; ++sample) {
+    for (int i = 0; i < 12; ++i) sums[i] += padSignal(i);
+    delay(10);
+  }
+  for (int i = 0; i < 12; ++i)
+    rest[i] = (sums[i] + (sums[i] < 0 ? -16 : 16)) / 32;
+  activePads = 0;
+  isBlowing = false;
+}
+
 void setup() {
   // Configure 12-bit ADC for smooth MPX5010GP readings
   analogReadResolution(12);
@@ -278,13 +335,11 @@ void setup() {
   midi_ble.setName("Picocorder BLE MIDI");
   MIDI_Interface::beginAll();
 
-  // Initialize MPR121 (Address 0x5A)
-  // Touch threshold = 12, Release threshold = 6 (adjust if brass fasteners are overly/under sensitive)
-  if (!cap.begin(0x5A, &Wire, 12, 6)) {
-    while (1) {
-      delay(100); // Halt if MPR121 is not detected
-    }
-  }
+  // Short delay so power and hand movement settle before calibrating MPR121
+  delay(600);
+
+  Serial.begin(115200);
+  calibrateTouchPads();
 }
 
 int getSmoothedPressure() {
@@ -296,15 +351,16 @@ int getSmoothedPressure() {
 }
 
 int lookupNote(uint16_t touchedMask) {
-  // Mask out any bits above channel 11
   touchedMask &= 0x0FFF;
+  // Only the fully closed instrument uses the bell (low B).
+  if (touchedMask != 0x0FFF) touchedMask &= ~BELL;
 
   for (int i = 0; i < NUM_FINGERINGS; i++) {
     if (fingeringTable[i].mask == touchedMask) {
       return baseNote + transpose + fingeringTable[i].semitone;
     }
   }
-  return currentNote; // Hold last valid note during brief finger transitions
+  return -1;
 }
 
 void triggerAuxAction(int mode, bool pressed) {
@@ -383,7 +439,7 @@ void handleButtons() {
           case BTN_LOW_BL: triggerAuxAction(AUX1_MODE, true); break;
           case BTN_LOW_BR: triggerAuxAction(AUX2_MODE, true); break;
           case BTN_META:
-            // All Notes Off / Reset transpose, pitch bend, sustain, and drone
+            // All Notes Off, reset transpose/bend/sustain/drone, and recalibrate touch pads!
             if (currentNote >= 0) {
               sendDualNoteOff(currentNote);
               currentNote = -1;
@@ -397,11 +453,12 @@ void handleButtons() {
             sendDualCC(64, 0);
             sendDualCC(1, 0);
             transpose = 0;
+            calibrateTouchPads(); // Hands-free press recalibrates all 12 pads anytime
             break;
         }
       }
     }
-    // Detect release (LOW -> HIGH) for momentary Aux actions (Pitch Bend, Sustain, Modulation)
+    // Detect release (LOW -> HIGH) for momentary Aux actions
     else if (reading == HIGH && lastButtonState[i] == LOW) {
       if (buttonPins[i] == BTN_LOW_BL) {
         triggerAuxAction(AUX1_MODE, false);
@@ -414,22 +471,72 @@ void handleButtons() {
   }
 }
 
+// Require a new pitch to settle briefly. Breath release bypasses this filter.
+int settledNote(int note, unsigned long now) {
+  static int candidate = -1;
+  static unsigned long since = 0;
+  if (candidate != note) {
+    candidate = note;
+    since = now;
+  }
+  return now - since >= 4 ? candidate : -1;
+}
+
+constexpr bool ENABLE_PAD_LOG = false;
+
 void loop() {
   // Keep both USB MIDI and BLE MIDI stacks serviced
   MIDI_Interface::updateAll();
 
+  static unsigned long scanStart = 0;
+  if (micros() - scanStart < 1200) return;
+  scanStart = micros();
   handleButtons();
 
   int pressure = getSmoothedPressure();
-  uint16_t touched = cap.touched();
+  uint16_t touched = readPads();
+  int matched = settledNote(lookupNote(touched), millis());
+  static unsigned long lastReport = 0;
+  if (ENABLE_PAD_LOG && Serial && millis() - lastReport >= 250) {
+    lastReport = millis();
+    Serial.print("ELE ");
+    for (int i = 0; i < 12; ++i) {
+      if (touched & (1u << i)) {
+        Serial.print(i);
+        Serial.print(' ');
+      }
+    }
+    if (!touched) Serial.print("none ");
+    Serial.print("MIDI ");
+    if (matched < 0) Serial.print("unmatched");
+    else Serial.print(constrain(matched, 0, 127));
+    Serial.print(" drops ELE0-11 ");
+    for (int i = 0; i < 12; ++i) {
+      Serial.print(drops[i]);
+      Serial.print(' ');
+    }
+    Serial.println();
+  }
 
   if (pressure > BREATH_THRESHOLD) {
     // Map divided MPX5010GP reading to MIDI CC2 (Breath) & Note Velocity
     int constrainedPressure = constrain(pressure, BREATH_THRESHOLD, BREATH_MAX);
     int breathCC = map(constrainedPressure, BREATH_THRESHOLD, BREATH_MAX, 1, 127);
 
-    int targetNote = lookupNote(touched);
-    if (targetNote < 0) targetNote = baseNote + transpose; // Default note if unmatched fingering
+    // Allow brief transitions, then silence an invalid fingering.
+    static unsigned long lastMatch = 0;
+    if (matched < 0) {
+      if (currentNote >= 0 && millis() - lastMatch >= 30) {
+        sendDualNoteOff(currentNote);
+        currentNote = -1;
+        isBlowing = false;
+        sendDualCC(2, 0);
+      }
+
+      return;
+    }
+    lastMatch = millis();
+    int targetNote = matched;
     targetNote = constrain(targetNote, 0, 127);
 
     if (!isBlowing) {
@@ -447,7 +554,9 @@ void loop() {
         currentNote = targetNote;
       }
       // Continuous breath expression (MIDI CC 2)
-      if (abs(breathCC - lastCC2) >= 1) {
+      static unsigned long lastExpression = 0;
+      if (breathCC != lastCC2 && millis() - lastExpression >= 6) {
+        lastExpression = millis();
         sendDualCC(2, breathCC);
         lastCC2 = breathCC;
       }
@@ -463,5 +572,5 @@ void loop() {
     lastCC2 = 0;
   }
 
-  delay(3); // ~333 Hz loop rate for responsive articulation
+
 }
