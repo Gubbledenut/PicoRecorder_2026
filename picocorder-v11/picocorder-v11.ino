@@ -1,6 +1,12 @@
 /*
- * Picocorder USB + Bluetooth (BLE) MIDI (v8 - Fast scan, Baroque fingerings with bell override and transition filtering)
+ * Picocorder USB + Bluetooth (BLE) MIDI (v11 - Breath input protection, button monitor, OpenPipe configuration, Fast scan, Baroque fingerings with bell override and transition filtering)
  * Raspberry Pi Pico W / Pico 2 W Port of KOOP Instruments Teensycorder
+ *
+ * Original Teensycorder © 2020 Michael Koopman, KOOP Instruments
+ * https://www.koopinstruments.com/instrument-projects/teensycorder
+ * Original sketch licensed under the GNU GPL, version 3 or any later version.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * See LICENSE for terms and disclaimer of warranty.
  *
  * Hardware:
  *   - 1x Raspberry Pi Pico W or Pico 2 W (Wireless model required for BLE MIDI)
@@ -76,6 +82,7 @@
 #endif
 
 #include <Wire.h>
+#include <EEPROM.h>
 #include <Adafruit_MPR121.h>
 #include <Control_Surface.h>
 #include <MIDI_Interfaces/BluetoothMIDI_Interface.hpp>
@@ -105,8 +112,8 @@
 #define AUX_PROGRAM_PREV    8
 
 // >>> SELECT YOUR DESIRED ACTIONS FOR GP12 (AUX 1) AND GP13 (AUX 2) HERE <<<
-const int AUX1_MODE = AUX_PITCH_BEND_DOWN; // Lower Set - Bottom Left  (GP12)
-const int AUX2_MODE = AUX_MODULATION;      // Lower Set - Bottom Right (GP13)
+int AUX1_MODE = AUX_PITCH_BEND_DOWN; // Lower Set - Bottom Left  (GP12)
+int AUX2_MODE = AUX_MODULATION;      // Lower Set - Bottom Right (GP13)
 
 // Tuning values for Aux actions:
 const int PITCH_BEND_AMOUNT = 4096; // Range: 0 to 8191 (4096 = half of full bend wheel range)
@@ -124,8 +131,8 @@ Adafruit_MPR121 cap = Adafruit_MPR121();
 
 // --- Pressure Sensor Setup (MPX5010GP via 10k/15k Divider) ---
 #define PRESSURE_PIN 26           // GP26 = ADC0
-const int BREATH_THRESHOLD = 210; // ~0.17V after divider (just above ~149 zero-breath baseline)
-const int BREATH_MAX       = 1050;// ~0.85V after divider (~2.6 kPa strong blow; adjust to taste)
+int BREATH_THRESHOLD = 210; // ~0.17V after divider (just above ~149 zero-breath baseline)
+int BREATH_MAX       = 1050;// ~0.85V after divider (~2.6 kPa strong blow; adjust to taste)
 const int SMOOTH_SAMPLES   = 3;
 int breathReadings[SMOOTH_SAMPLES];
 int readIndex = 0;
@@ -222,6 +229,54 @@ const Fingering fingeringTable[] = {
   { THUMBL | F1 | F3 | F4 | F6_BOTH,                                26 }, // D6
 };
 
+// Michael Koopman, Teensycorder (2020), GPLv3. Reversed for ELE0-first wiring.
+const Fingering teensyTable[] = {
+  {0xFFF, -1},
+  {0x7FF, 0},
+  {0x3FF, 1},
+  {0x1FF, 2},
+  {0x0FF, 3},
+  {0x07F, 4},
+  {0x7BF, 5},
+  {0x1DF, 6},
+  {0x01F, 7},
+  {0x0EF, 8},
+  {0x00F, 9},
+  {0x1D7, 10},
+  {0x037, 10},
+  {0x01B, 11},
+  {0x007, 11},
+  {0x00B, 12},
+  {0x00C, 13},
+  {0x7FC, 14},
+  {0x008, 14},
+  {0x1FC, 15},
+  {0x1F8, 15},
+  {0x07D, 16},
+  {0x1BD, 17},
+  {0x05D, 18},
+  {0x01D, 19},
+  {0x02D, 20},
+  {0x00D, 21},
+  {0x3CD, 22},
+  {0x1CD, 22},
+  {0x06D, 23},
+  {0x065, 24},
+  {0xBB5, 25},
+  {0x9B5, 25},
+  {0x3B5, 26},
+  {0x1B5, 26},
+  {0x3D9, 27},
+  {0x1D9, 27},
+  {0x019, 27},
+  {0xBD9, 28},
+  {0x9D9, 28},
+  {0x86D, 29},
+  {0x875, 29},
+  {0x075, 30},
+  {0x025, 31},
+};
+
 const int NUM_FINGERINGS = sizeof(fingeringTable) / sizeof(fingeringTable[0]);
 
 // --- Helper Functions to Broadcast MIDI to Both USB and BLE Simultaneously ---
@@ -261,6 +316,7 @@ void sendDualProgramChange(uint8_t program) {
 }
 
 // Keep hands clear while the MPR121 establishes its baseline.
+int touchLevel=5, settleMs=4, graceMs=30, profile=1;
 int rest[12], drops[12];
 uint16_t activePads = 0;
 
@@ -288,13 +344,33 @@ uint16_t readPads() {
   for (int i = 0; i < 12; ++i) {
     int value = filtered[2*i] | (filtered[2*i+1] << 8);
     drops[i] = (baseline[i] << 2) - value - rest[i];
-    if (drops[i] >= 5) activePads |= (1u << i);
-    else if (drops[i] <= 3) activePads &= ~(1u << i);
+    if (drops[i] >= touchLevel) activePads |= (1u << i);
+    else if (drops[i] <= touchLevel - 2) activePads &= ~(1u << i);
   }
   return activePads;
 }
 
+// Arm only after a valid resting pressure. A railed ADC must never play a note.
+// Keep saved thresholds absolute, including when the Pico is powered on mid-breath.
+bool breathArmed = false;
+int restSamples = 0;
+bool breathGate(int pressure) {
+  if (pressure >= 4090 || pressure <= 0) {
+    breathArmed = false;
+    restSamples = 0;
+    return false;
+  }
+  if (!breathArmed) {
+    restSamples = pressure <= BREATH_THRESHOLD ? restSamples + 1 : 0;
+    if (restSamples >= 12) breathArmed = true;
+    return false;
+  }
+  return pressure > BREATH_THRESHOLD;
+}
+
 void calibrateTouchPads() {
+  breathArmed = false;
+  restSamples = 0;
   while (!cap.begin(0x5A, &Wire, 5, 3)) {
     if (Serial) Serial.println("MPR121 missing at 0x5A. Check GP4 SDA and GP5 SCL.");
     delay(1000);
@@ -312,7 +388,87 @@ void calibrateTouchPads() {
   isBlowing = false;
 }
 
+int lastPressure = 0;
+int unpack14(const uint8_t *p) { return p[0] + 128*p[1]; }
+bool validConfig(const uint8_t *p) {
+  return p[0]<=1 && p[1]>=3 && p[1]<=40 && unpack14(p+2)>=1 &&
+    unpack14(p+2)<unpack14(p+4) && unpack14(p+4)<=4095 &&
+    p[6]<=30 && p[7]>=p[6]+4 && p[7]<=120 && p[8]<=8 && p[9]<=8;
+}
+void applyConfig(const uint8_t *p) {
+  profile=p[0]; touchLevel=p[1]; BREATH_THRESHOLD=unpack14(p+2);
+  BREATH_MAX=unpack14(p+4); settleMs=p[6]; graceMs=p[7];
+  AUX1_MODE=p[8]; AUX2_MODE=p[9];
+}
+
+// OpenPipe GET discovery. Private PC9 writes cannot be mistaken for chanter commands.
+// Keep short taps visible between 125 ms polls, without changing the V9 packet.
+uint32_t pressedAt[9] = {};
+uint16_t recentButtons = 0;
+void recordedButtonPress(int i) {
+  pressedAt[i] = millis();
+  recentButtons |= 1u << i;
+}
+uint16_t visibleButtons() {
+  const uint32_t now = millis();
+  for (int i=0; i<9; ++i) {
+    if (lastButtonState[i] == HIGH && now - pressedAt[i] >= 350)
+      recentButtons &= ~(1u << i);
+  }
+  return recentButtons;
+}
+
+struct RecorderCallbacks : MIDI_Callbacks {
+  void onSysExMessage(MIDI_Interface &port, SysExMessage msg) override {
+    const uint8_t *d=msg.data;
+    const uint8_t header[]={0xf0,0x7d,0x4f,0x50,0x26,1};
+    if (msg.length<10 || memcmp(d,header,6) || d[msg.length-1]!=0xf7) return;
+    uint8_t cmd=d[6], result=0;
+    if (cmd==1 && msg.length==10 && (d[8]==3 || d[8]==5 || d[8]==6)) {
+      // Read only.
+    } else if ((cmd==32 || cmd==33) && msg.length==22 && d[8]=='P' && d[9]=='C' && d[10]==9) {
+      if (!validConfig(d+11)) result=1;
+      else if (isBlowing || droneActive || portamentoOn || !digitalRead(BTN_LOW_BL) || !digitalRead(BTN_LOW_BR)) result=2;
+      else {
+        applyConfig(d+11);
+        if (cmd==33) {
+          uint8_t storage[12]={'P',9};
+          memcpy(storage+2,d+11,10);
+          EEPROM.put(0,storage);
+          if (!EEPROM.commit()) result=3;
+        }
+      }
+    } else return;
+    uint8_t reply[27]={0xf0,0x7d,0x4f,0x50,0x26,1,uint8_t(cmd|64),d[7],'P','C',9,result};
+    int values[]={profile,touchLevel,BREATH_THRESHOLD&127,BREATH_THRESHOLD>>7,
+      BREATH_MAX&127,BREATH_MAX>>7,settleMs,graceMs,AUX1_MODE,AUX2_MODE,
+      activePads&127,activePads>>7,lastPressure&127,lastPressure>>7};
+    for(int i=0;i<14;i++) reply[i+12]=values[i];
+    reply[26]=0xf7;
+    if (&port==&midi_usb) midi_usb.sendSysEx(reply);
+    else midi_ble.sendSysEx(reply);
+
+    // Supplement only live polls. Legacy configurators ignore this separate frame.
+    if (cmd == 1 && d[8] == 6) {
+      const uint16_t buttons = visibleButtons();
+      const int offset = constrain(transpose, -8192, 8191) + 8192;
+      const uint8_t state[] = {0xf0,0x7d,0x4f,0x50,0x26,1,98,reply[7],'P','C',10,
+        uint8_t(buttons & 127), uint8_t(buttons >> 7),
+        uint8_t(offset & 127), uint8_t(offset >> 7), midiChannel, currentProgram,
+        uint8_t(portamentoOn | (droneActive << 1)), 0xf7};
+      if (&port==&midi_usb) midi_usb.sendSysEx(state);
+      else midi_ble.sendSysEx(state);
+    }
+  }
+} recorderCallbacks;
+
 void setup() {
+  EEPROM.begin(64);
+  uint8_t saved[12];
+  EEPROM.get(0, saved);
+  if (saved[0]=='P' && saved[1]==9 && validConfig(saved+2)) applyConfig(saved+2);
+  midi_usb.setCallbacks(recorderCallbacks);
+  midi_ble.setCallbacks(recorderCallbacks);
   // Configure 12-bit ADC for smooth MPX5010GP readings
   analogReadResolution(12);
 
@@ -352,6 +508,11 @@ int getSmoothedPressure() {
 
 int lookupNote(uint16_t touchedMask) {
   touchedMask &= 0x0FFF;
+  if (profile == 1) {
+    for (const auto &entry : teensyTable)
+      if (entry.mask == touchedMask) return baseNote + transpose + entry.semitone;
+    return -1;
+  }
   // Only the fully closed instrument uses the bell (low B).
   if (touchedMask != 0x0FFF) touchedMask &= ~BELL;
 
@@ -429,6 +590,7 @@ void handleButtons() {
     if (reading == LOW && lastButtonState[i] == HIGH) {
       delay(15); // Simple debounce
       if (digitalRead(buttonPins[i]) == LOW) {
+        recordedButtonPress(i);
         switch (buttonPins[i]) {
           case BTN_UP_TL:  transpose += 12; break; // Octave Up
           case BTN_UP_TR:  transpose -= 12; break; // Octave Down
@@ -449,11 +611,13 @@ void handleButtons() {
               droneActive = false;
               droneNote = -1;
             }
+            sendDualCC(2, 0);
             sendDualPitchBend(0);
             sendDualCC(64, 0);
             sendDualCC(1, 0);
             transpose = 0;
-            calibrateTouchPads(); // Hands-free press recalibrates all 12 pads anytime
+            calibrateTouchPads();
+            recordedButtonPress(i); // Show reset after the blocking calibration.
             break;
         }
       }
@@ -479,7 +643,7 @@ int settledNote(int note, unsigned long now) {
     candidate = note;
     since = now;
   }
-  return now - since >= 4 ? candidate : -1;
+  return now - since >= settleMs ? candidate : -1;
 }
 
 constexpr bool ENABLE_PAD_LOG = false;
@@ -493,7 +657,7 @@ void loop() {
   scanStart = micros();
   handleButtons();
 
-  int pressure = getSmoothedPressure();
+  int pressure = lastPressure = getSmoothedPressure();
   uint16_t touched = readPads();
   int matched = settledNote(lookupNote(touched), millis());
   static unsigned long lastReport = 0;
@@ -518,7 +682,7 @@ void loop() {
     Serial.println();
   }
 
-  if (pressure > BREATH_THRESHOLD) {
+  if (breathGate(pressure)) {
     // Map divided MPX5010GP reading to MIDI CC2 (Breath) & Note Velocity
     int constrainedPressure = constrain(pressure, BREATH_THRESHOLD, BREATH_MAX);
     int breathCC = map(constrainedPressure, BREATH_THRESHOLD, BREATH_MAX, 1, 127);
@@ -526,7 +690,7 @@ void loop() {
     // Allow brief transitions, then silence an invalid fingering.
     static unsigned long lastMatch = 0;
     if (matched < 0) {
-      if (currentNote >= 0 && millis() - lastMatch >= 30) {
+      if (currentNote >= 0 && millis() - lastMatch >= graceMs) {
         sendDualNoteOff(currentNote);
         currentNote = -1;
         isBlowing = false;

@@ -1,35 +1,21 @@
 /*
- * Picocorder USB + Bluetooth (BLE) MIDI (v9 - OpenPipe configuration, Fast scan, Baroque fingerings with bell override and transition filtering)
- * Raspberry Pi Pico W / Pico 2 W Port of KOOP Instruments Teensycorder
+ * XIAORecorder v11 | Seeed Studio XIAO RP2040 | USB MIDI only
+ * Adapted from Picocorder v11. Retains OpenPipe PC9 settings and PC10 monitor.
+ * Original Teensycorder © 2020 Michael Koopman, KOOP Instruments
+ * https://www.koopinstruments.com/instrument-projects/teensycorder
+ * Original sketch licensed under the GNU GPL, version 3 or any later version.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * See LICENSE for terms and disclaimer of warranty.
  *
- * Hardware:
- *   - 1x Raspberry Pi Pico W or Pico 2 W (Wireless model required for BLE MIDI)
- *   - 1x MPR121 12-Channel Capacitive Touch Sensor (I2C Address 0x5A)
- *   - 1x MPX5010GP Pressure Sensor (with 10k top / 15k bottom voltage divider -> 0.6x)
- *   - 9x Momentary Push Buttons (Common Ground)
- *
- * ============================================================================
- * ARDUINO IDE SETUP (REQUIRED BEFORE UPLOADING)
- * ============================================================================
- *   1. Tools -> Board -> Raspberry Pi Pico/RP2040/RP2350 -> "Raspberry Pi Pico 2 W"
- *   2. Tools -> USB Stack: Select "Adafruit TinyUSB"
- *   3. Tools -> IP/Bluetooth Stack: Select "IPv4 + Bluetooth"
- *   4. Libraries Required:
- *        - Adafruit MPR121 (via Library Manager)
- *        - Control Surface by Pieter P / tttapa (download ZIP from GitHub:
- *          https://github.com/tttapa/Control-Surface -> Sketch -> Include Library -> Add .ZIP)
- *
- * ============================================================================
- * COMPLETE PINOUT REFERENCE
- * ============================================================================
- *
- * 1. MPR121 CAPACITIVE TOUCH SENSOR -> RASPBERRY PI PICO 2 W
- *    ------------------------------------------------------
- *    MPR121 VCC / 3.3V  --->  Pico 3V3 (OUT)   [Physical Pin 36]
- *    MPR121 GND         --->  Pico GND         [Physical Pin 38]
- *    MPR121 SDA         --->  Pico GP4 (I2C0)  [Physical Pin 6]
- *    MPR121 SCL         --->  Pico GP5 (I2C0)  [Physical Pin 7]
- *    MPR121 ADDR        --->  Leave Unconnected (Defaults to 0x5A)
+
+ * Earle Philhower Arduino-Pico core 6.5.0, Seeed XIAO RP2040, Adafruit TinyUSB.
+ * Libraries: Control Surface, Adafruit MPR121, Adafruit BusIO.
+ * USB powered. See XIAORecorder-wiring.pdf for schematic and component values.
+ * D0 / GP26 = MPX5010GP via 10k series, 15k to ground.
+ * D4 / GP6 = SDA, D5 / GP7 = SCL on Wire, 3.3 V MPR121 at 0x5A.
+ * D1..D3 = active-low rows. D6..D8 = pulled-up columns.
+ * Each column -> NO switch -> diode anode -> striped cathode -> row.
+ * Never connect a matrix switch to a common ground. D9 and D10 are spare.
  *
  *    MPR121 ELECTRODE CHANNELS -> BRASS TOUCH FASTENERS (Top-to-Bottom Order)
  *    ------------------------------------------------------------------------
@@ -46,43 +32,21 @@
  *    ELE10 --->  Finger 7 Right (Right Pinky - Right Hole)
  *    ELE11 --->  Finger 8 Bell (Bell Hole Key)
  *
- * 2. MPX5010GP PRESSURE SENSOR -> RASPBERRY PI PICO 2 W
- *    ------------------------------------------------------
- *    (Facing sensor port, pins down, Pin 1 has the notch on the left)
- *    Pin 1 (Vout)  --->  [10k Resistor] ---> Pico GP26 (ADC0) [Physical Pin 31]
- *                                            + [15k Resistor] ---> Pico GND
- *    Pin 2 (GND)   --->  Pico GND         [Physical Pin 33]
- *    Pin 3 (Vs)    --->  Pico VBUS (5V)   [Physical Pin 40]
- *    Pins 4, 5, 6  --->  Leave Unconnected (Do NOT ground or tie to 5V)
- *
- * 3. MOMENTARY PUSH BUTTONS -> RASPBERRY PI PICO 2 W (All use INPUT_PULLUP)
- *    ------------------------------------------------------
- *    Common Ground Lug   --->  Pico GND   [Physical Pin 8]
- *    Upper Set - Top L   --->  Pico GP6   [Physical Pin 9]   (Octave +1)
- *    Upper Set - Top R   --->  Pico GP7   [Physical Pin 10]  (Octave -1)
- *    Upper Set - Bot L   --->  Pico GP8   [Physical Pin 11]  (Semitone +1)
- *    Upper Set - Bot R   --->  Pico GP9   [Physical Pin 12]  (Semitone -1)
- *    Lower Set - Top L   --->  Pico GP10  [Physical Pin 14]  (MIDI Ch +1)
- *    Lower Set - Top R   --->  Pico GP11  [Physical Pin 15]  (MIDI Ch -1)
- *    Lower Set - Bot L   --->  Pico GP12  [Physical Pin 16]  (Aux 1 - Configurable Below)
- *    Lower Set - Bot R   --->  Pico GP13  [Physical Pin 17]  (Aux 2 - Configurable Below)
- *    Meta Button         --->  Pico GP14  [Physical Pin 19]  (Reset / Recalibrate Touch)
- * ============================================================================
  */
-
-// Ensure Control Surface recognizes Pico W / Pico 2 W CYW43 BTstack when IPv4 + Bluetooth is enabled
-#if defined(ENABLE_BLUETOOTH) && !defined(ARDUINO_RASPBERRY_PI_PICO_W)
-  #define ARDUINO_RASPBERRY_PI_PICO_W 1
+#if !defined(ARDUINO_SEEED_XIAO_RP2040)
+#error "Select Seeed XIAO RP2040 in the Earle Philhower RP2040 core."
+#endif
+#if !defined(USE_TINYUSB)
+#error "Select Adafruit TinyUSB under Tools > USB Stack."
 #endif
 
 #include <Wire.h>
 #include <EEPROM.h>
 #include <Adafruit_MPR121.h>
 #include <Control_Surface.h>
-#include <MIDI_Interfaces/BluetoothMIDI_Interface.hpp>
 
 // ============================================================================
-// CUSTOM AUXILIARY BUTTON CONFIGURATION (GP12 & GP13)
+// CUSTOM AUXILIARY BUTTON CONFIGURATION (SW7 & SW8)
 // ============================================================================
 // Available Action Modes (set AUX1_MODE and AUX2_MODE below):
 //   0 = AUX_DISABLED        (Button does nothing)
@@ -105,23 +69,22 @@
 #define AUX_PROGRAM_NEXT    7
 #define AUX_PROGRAM_PREV    8
 
-// >>> SELECT YOUR DESIRED ACTIONS FOR GP12 (AUX 1) AND GP13 (AUX 2) HERE <<<
-int AUX1_MODE = AUX_PITCH_BEND_DOWN; // Lower Set - Bottom Left  (GP12)
-int AUX2_MODE = AUX_MODULATION;      // Lower Set - Bottom Right (GP13)
+// >>> SELECT YOUR DESIRED ACTIONS FOR SW7 (AUX 1) AND SW8 (AUX 2) HERE <<<
+int AUX1_MODE = AUX_PITCH_BEND_DOWN; // Lower Set - Bottom Left  (SW7)
+int AUX2_MODE = AUX_MODULATION;      // Lower Set - Bottom Right (SW8)
 
 // Tuning values for Aux actions:
 const int PITCH_BEND_AMOUNT = 4096; // Range: 0 to 8191 (4096 = half of full bend wheel range)
 const int MOD_WHEEL_AMOUNT  = 90;   // Range: 0 to 127 (CC 1 vibrato depth when held)
 // ============================================================================
 
-// --- Dual MIDI Interfaces (Simultaneous Wired USB MIDI + Wireless BLE MIDI) ---
+// --- USB MIDI ---
 USBMIDI_Interface midi_usb;
-BluetoothMIDI_Interface midi_ble;
 
 // --- MPR121 Software Self-Calibrating Touch Setup ---
 Adafruit_MPR121 cap = Adafruit_MPR121();
-#define I2C_SDA_PIN 4
-#define I2C_SCL_PIN 5
+#define I2C_SDA_PIN 6
+#define I2C_SCL_PIN 7
 
 // --- Pressure Sensor Setup (MPX5010GP via 10k/15k Divider) ---
 #define PRESSURE_PIN 26           // GP26 = ADC0
@@ -132,22 +95,30 @@ int breathReadings[SMOOTH_SAMPLES];
 int readIndex = 0;
 long breathTotal = 0;
 
-// --- Push Button Pins ---
-const int BTN_UP_TL  = 6;
-const int BTN_UP_TR  = 7;
-const int BTN_UP_BL  = 8;
-const int BTN_UP_BR  = 9;
-const int BTN_LOW_TL = 10;
-const int BTN_LOW_TR = 11;
-const int BTN_LOW_BL = 12; // Aux 1
-const int BTN_LOW_BR = 13; // Aux 2
-const int BTN_META   = 14;
-
-const int buttonPins[9] = {
-  BTN_UP_TL, BTN_UP_TR, BTN_UP_BL, BTN_UP_BR,
-  BTN_LOW_TL, BTN_LOW_TR, BTN_LOW_BL, BTN_LOW_BR,
-  BTN_META
+// Row-major switch IDs also define the bit order in the OpenPipe monitor.
+enum ButtonId {
+  BTN_UP_TL, BTN_UP_TR, BTN_UP_BL,
+  BTN_UP_BR, BTN_LOW_TL, BTN_LOW_TR,
+  BTN_LOW_BL, BTN_LOW_BR, BTN_META
 };
+constexpr uint8_t rowPins[3] = {27, 28, 29}; // D1, D2, D3
+constexpr uint8_t colPins[3] = {0, 1, 2};    // D6, D7, D8
+static_assert(D0 == PRESSURE_PIN && D4 == I2C_SDA_PIN && D5 == I2C_SCL_PIN,
+              "Unexpected XIAO pin map");
+uint16_t scanButtons() {
+  uint16_t mask = 0;
+  for (int row = 0; row < 3; ++row) {
+    // Keep inactive rows high impedance. Only sink current through the selected row.
+    digitalWrite(rowPins[row], LOW);
+    pinMode(rowPins[row], OUTPUT);
+    delayMicroseconds(20);
+    for (int col = 0; col < 3; ++col)
+      if (digitalRead(colPins[col]) == LOW) mask |= 1u << (3*row + col);
+    pinMode(rowPins[row], INPUT);
+  }
+  return mask;
+}
+
 bool lastButtonState[9] = {HIGH, HIGH, HIGH, HIGH, HIGH, HIGH, HIGH, HIGH, HIGH};
 
 // --- MIDI & Instrument State ---
@@ -273,40 +244,35 @@ const Fingering teensyTable[] = {
 
 const int NUM_FINGERINGS = sizeof(fingeringTable) / sizeof(fingeringTable[0]);
 
-// --- Helper Functions to Broadcast MIDI to Both USB and BLE Simultaneously ---
+// --- USB MIDI helpers ---
 Channel getCSChannel() {
   return Channel(midiChannel - 1); // Control Surface uses 0-indexed channels (0..15)
 }
 
-void sendDualNoteOn(uint8_t note, uint8_t velocity) {
+void sendUsbNoteOn(uint8_t note, uint8_t velocity) {
   MIDIAddress addr { note, getCSChannel() };
   midi_usb.sendNoteOn(addr, velocity);
-  midi_ble.sendNoteOn(addr, velocity);
 }
 
-void sendDualNoteOff(uint8_t note) {
+void sendUsbNoteOff(uint8_t note) {
   MIDIAddress addr { note, getCSChannel() };
   midi_usb.sendNoteOff(addr, 0);
-  midi_ble.sendNoteOff(addr, 0);
 }
 
-void sendDualCC(uint8_t controller, uint8_t value) {
+void sendUsbCC(uint8_t controller, uint8_t value) {
   MIDIAddress addr { controller, getCSChannel() };
   midi_usb.sendControlChange(addr, value);
-  midi_ble.sendControlChange(addr, value);
 }
 
-void sendDualPitchBend(int bendOffset) {
+void sendUsbPitchBend(int bendOffset) {
   // Control Surface Pitch Bend expects 14-bit unsigned value (0..16383, center = 8192)
   uint16_t bend14 = constrain(8192 + bendOffset, 0, 16383);
   midi_usb.sendPitchBend(getCSChannel(), bend14);
-  midi_ble.sendPitchBend(getCSChannel(), bend14);
 }
 
-void sendDualProgramChange(uint8_t program) {
+void sendUsbProgramChange(uint8_t program) {
   MIDIAddress addr { program, getCSChannel() };
   midi_usb.sendProgramChange(addr);
-  midi_ble.sendProgramChange(addr);
 }
 
 // Keep hands clear while the MPR121 establishes its baseline.
@@ -344,9 +310,29 @@ uint16_t readPads() {
   return activePads;
 }
 
+// Arm only after a valid resting pressure. A railed ADC must never play a note.
+// Keep saved thresholds absolute, including when the XIAO is powered on mid-breath.
+bool breathArmed = false;
+int restSamples = 0;
+bool breathGate(int pressure) {
+  if (pressure >= 4090 || pressure <= 0) {
+    breathArmed = false;
+    restSamples = 0;
+    return false;
+  }
+  if (!breathArmed) {
+    restSamples = pressure <= BREATH_THRESHOLD ? restSamples + 1 : 0;
+    if (restSamples >= 12) breathArmed = true;
+    return false;
+  }
+  return pressure > BREATH_THRESHOLD;
+}
+
 void calibrateTouchPads() {
+  breathArmed = false;
+  restSamples = 0;
   while (!cap.begin(0x5A, &Wire, 5, 3)) {
-    if (Serial) Serial.println("MPR121 missing at 0x5A. Check GP4 SDA and GP5 SCL.");
+    if (Serial) Serial.println("MPR121 missing at 0x5A. Check D4 SDA and D5 SCL.");
     delay(1000);
   }
   Wire.setClock(400000);
@@ -376,6 +362,22 @@ void applyConfig(const uint8_t *p) {
 }
 
 // OpenPipe GET discovery. Private PC9 writes cannot be mistaken for chanter commands.
+// Keep short taps visible between 125 ms polls, without changing the V9 packet.
+uint32_t pressedAt[9] = {};
+uint16_t recentButtons = 0;
+void recordedButtonPress(int i) {
+  pressedAt[i] = millis();
+  recentButtons |= 1u << i;
+}
+uint16_t visibleButtons() {
+  const uint32_t now = millis();
+  for (int i=0; i<9; ++i) {
+    if (lastButtonState[i] == HIGH && now - pressedAt[i] >= 350)
+      recentButtons &= ~(1u << i);
+  }
+  return recentButtons;
+}
+
 struct RecorderCallbacks : MIDI_Callbacks {
   void onSysExMessage(MIDI_Interface &port, SysExMessage msg) override {
     const uint8_t *d=msg.data;
@@ -386,7 +388,7 @@ struct RecorderCallbacks : MIDI_Callbacks {
       // Read only.
     } else if ((cmd==32 || cmd==33) && msg.length==22 && d[8]=='P' && d[9]=='C' && d[10]==9) {
       if (!validConfig(d+11)) result=1;
-      else if (isBlowing || droneActive || portamentoOn || !digitalRead(BTN_LOW_BL) || !digitalRead(BTN_LOW_BR)) result=2;
+      else if (isBlowing || droneActive || portamentoOn || !lastButtonState[BTN_LOW_BL] || !lastButtonState[BTN_LOW_BR] || (scanButtons() & 0xC0)) result=2;
       else {
         applyConfig(d+11);
         if (cmd==33) {
@@ -403,8 +405,18 @@ struct RecorderCallbacks : MIDI_Callbacks {
       activePads&127,activePads>>7,lastPressure&127,lastPressure>>7};
     for(int i=0;i<14;i++) reply[i+12]=values[i];
     reply[26]=0xf7;
-    if (&port==&midi_usb) midi_usb.sendSysEx(reply);
-    else midi_ble.sendSysEx(reply);
+    midi_usb.sendSysEx(reply);
+
+    // Supplement only live polls. Legacy configurators ignore this separate frame.
+    if (cmd == 1 && d[8] == 6) {
+      const uint16_t buttons = visibleButtons();
+      const int offset = constrain(transpose, -8192, 8191) + 8192;
+      const uint8_t state[] = {0xf0,0x7d,0x4f,0x50,0x26,1,98,reply[7],'P','C',10,
+        uint8_t(buttons & 127), uint8_t(buttons >> 7),
+        uint8_t(offset & 127), uint8_t(offset >> 7), midiChannel, currentProgram,
+        uint8_t(portamentoOn | (droneActive << 1)), 0xf7};
+      midi_usb.sendSysEx(state);
+    }
   }
 } recorderCallbacks;
 
@@ -414,7 +426,6 @@ void setup() {
   EEPROM.get(0, saved);
   if (saved[0]=='P' && saved[1]==9 && validConfig(saved+2)) applyConfig(saved+2);
   midi_usb.setCallbacks(recorderCallbacks);
-  midi_ble.setCallbacks(recorderCallbacks);
   // Configure 12-bit ADC for smooth MPX5010GP readings
   analogReadResolution(12);
 
@@ -423,18 +434,15 @@ void setup() {
     breathReadings[i] = 0;
   }
 
-  // Initialize push buttons
-  for (int i = 0; i < 9; i++) {
-    pinMode(buttonPins[i], INPUT_PULLUP);
-  }
+  for (uint8_t pin : rowPins) pinMode(pin, INPUT);
+  for (uint8_t pin : colPins) pinMode(pin, INPUT_PULLUP);
 
-  // Initialize I2C0 on GP4 (SDA) and GP5 (SCL)
+  // The XIAO board variant maps Wire to GP6 / GP7.
   Wire.setSDA(I2C_SDA_PIN);
   Wire.setSCL(I2C_SCL_PIN);
   Wire.begin();
 
-  // Set BLE device name and initialize both USB MIDI and BLE MIDI interfaces
-  midi_ble.setName("Picocorder BLE MIDI");
+  // Initialize USB MIDI.
   MIDI_Interface::beginAll();
 
   // Short delay so power and hand movement settle before calibrating MPR121
@@ -476,25 +484,25 @@ void triggerAuxAction(int mode, bool pressed) {
       break;
 
     case AUX_PITCH_BEND_UP:
-      sendDualPitchBend(pressed ? PITCH_BEND_AMOUNT : 0);
+      sendUsbPitchBend(pressed ? PITCH_BEND_AMOUNT : 0);
       break;
 
     case AUX_PITCH_BEND_DOWN:
-      sendDualPitchBend(pressed ? -PITCH_BEND_AMOUNT : 0);
+      sendUsbPitchBend(pressed ? -PITCH_BEND_AMOUNT : 0);
       break;
 
     case AUX_SUSTAIN:
-      sendDualCC(64, pressed ? 127 : 0);
+      sendUsbCC(64, pressed ? 127 : 0);
       break;
 
     case AUX_MODULATION:
-      sendDualCC(1, pressed ? MOD_WHEEL_AMOUNT : 0);
+      sendUsbCC(1, pressed ? MOD_WHEEL_AMOUNT : 0);
       break;
 
     case AUX_PORTAMENTO:
       if (pressed) {
         portamentoOn = !portamentoOn;
-        sendDualCC(65, portamentoOn ? 127 : 0);
+        sendUsbCC(65, portamentoOn ? 127 : 0);
       }
       break;
 
@@ -503,9 +511,9 @@ void triggerAuxAction(int mode, bool pressed) {
         if (!droneActive && currentNote >= 0) {
           droneActive = true;
           droneNote = currentNote;
-          sendDualNoteOn(droneNote, 90);
+          sendUsbNoteOn(droneNote, 90);
         } else if (droneActive) {
-          sendDualNoteOff(droneNote);
+          sendUsbNoteOff(droneNote);
           droneActive = false;
           droneNote = -1;
         }
@@ -515,67 +523,68 @@ void triggerAuxAction(int mode, bool pressed) {
     case AUX_PROGRAM_NEXT:
       if (pressed) {
         currentProgram = (currentProgram + 1) % 128;
-        sendDualProgramChange(currentProgram);
+        sendUsbProgramChange(currentProgram);
       }
       break;
 
     case AUX_PROGRAM_PREV:
       if (pressed) {
         currentProgram = (currentProgram == 0) ? 127 : currentProgram - 1;
-        sendDualProgramChange(currentProgram);
+        sendUsbProgramChange(currentProgram);
       }
       break;
   }
 }
 
 void handleButtons() {
-  for (int i = 0; i < 9; i++) {
-    bool reading = digitalRead(buttonPins[i]);
-
-    // Detect press (HIGH -> LOW)
-    if (reading == LOW && lastButtonState[i] == HIGH) {
-      delay(15); // Simple debounce
-      if (digitalRead(buttonPins[i]) == LOW) {
-        switch (buttonPins[i]) {
-          case BTN_UP_TL:  transpose += 12; break; // Octave Up
-          case BTN_UP_TR:  transpose -= 12; break; // Octave Down
-          case BTN_UP_BL:  transpose += 1;  break; // Semitone Up
-          case BTN_UP_BR:  transpose -= 1;  break; // Semitone Down
-          case BTN_LOW_TL: midiChannel = (midiChannel % 16) + 1; break;
-          case BTN_LOW_TR: midiChannel = (midiChannel == 1) ? 16 : midiChannel - 1; break;
-          case BTN_LOW_BL: triggerAuxAction(AUX1_MODE, true); break;
-          case BTN_LOW_BR: triggerAuxAction(AUX2_MODE, true); break;
-          case BTN_META:
-            // All Notes Off, reset transpose/bend/sustain/drone, and recalibrate touch pads!
-            if (currentNote >= 0) {
-              sendDualNoteOff(currentNote);
-              currentNote = -1;
-            }
-            if (droneActive && droneNote >= 0) {
-              sendDualNoteOff(droneNote);
-              droneActive = false;
-              droneNote = -1;
-            }
-            sendDualPitchBend(0);
-            sendDualCC(64, 0);
-            sendDualCC(1, 0);
-            transpose = 0;
-            calibrateTouchPads(); // Hands-free press recalibrates all 12 pads anytime
-            break;
-        }
+  static uint16_t previous = 0;
+  static uint32_t changed[9] = {};
+  const uint16_t raw = scanButtons();
+  const uint32_t now = millis();
+  for (int i = 0; i < 9; ++i) {
+    const uint16_t bit = 1u << i;
+    if ((raw ^ previous) & bit) changed[i] = now;
+    const bool level = (raw & bit) ? LOW : HIGH;
+    if (now - changed[i] < 12 || level == lastButtonState[i]) continue;
+    lastButtonState[i] = level;
+    if (level == LOW) {
+      recordedButtonPress(i);
+      switch (i) {
+        case BTN_UP_TL:  transpose += 12; break; // Octave Up
+        case BTN_UP_TR:  transpose -= 12; break; // Octave Down
+        case BTN_UP_BL:  transpose += 1;  break; // Semitone Up
+        case BTN_UP_BR:  transpose -= 1;  break; // Semitone Down
+        case BTN_LOW_TL: midiChannel = (midiChannel % 16) + 1; break;
+        case BTN_LOW_TR: midiChannel = (midiChannel == 1) ? 16 : midiChannel - 1; break;
+        case BTN_LOW_BL: triggerAuxAction(AUX1_MODE, true); break;
+        case BTN_LOW_BR: triggerAuxAction(AUX2_MODE, true); break;
+        case BTN_META:
+          // All Notes Off, reset transpose/bend/sustain/drone, and recalibrate touch pads!
+          if (currentNote >= 0) {
+            sendUsbNoteOff(currentNote);
+            currentNote = -1;
+          }
+          if (droneActive && droneNote >= 0) {
+            sendUsbNoteOff(droneNote);
+            droneActive = false;
+            droneNote = -1;
+          }
+          sendUsbCC(2, 0);
+          sendUsbPitchBend(0);
+          sendUsbCC(64, 0);
+          sendUsbCC(1, 0);
+          transpose = 0;
+          calibrateTouchPads();
+          recordedButtonPress(i); // Show reset after the blocking calibration.
+          break;
       }
+    } else if (i == BTN_LOW_BL) {
+      triggerAuxAction(AUX1_MODE, false);
+    } else if (i == BTN_LOW_BR) {
+      triggerAuxAction(AUX2_MODE, false);
     }
-    // Detect release (LOW -> HIGH) for momentary Aux actions
-    else if (reading == HIGH && lastButtonState[i] == LOW) {
-      if (buttonPins[i] == BTN_LOW_BL) {
-        triggerAuxAction(AUX1_MODE, false);
-      } else if (buttonPins[i] == BTN_LOW_BR) {
-        triggerAuxAction(AUX2_MODE, false);
-      }
-    }
-
-    lastButtonState[i] = reading;
   }
+  previous = raw;
 }
 
 // Require a new pitch to settle briefly. Breath release bypasses this filter.
@@ -592,7 +601,7 @@ int settledNote(int note, unsigned long now) {
 constexpr bool ENABLE_PAD_LOG = false;
 
 void loop() {
-  // Keep both USB MIDI and BLE MIDI stacks serviced
+  // Service USB MIDI.
   MIDI_Interface::updateAll();
 
   static unsigned long scanStart = 0;
@@ -625,7 +634,7 @@ void loop() {
     Serial.println();
   }
 
-  if (pressure > BREATH_THRESHOLD) {
+  if (breathGate(pressure)) {
     // Map divided MPX5010GP reading to MIDI CC2 (Breath) & Note Velocity
     int constrainedPressure = constrain(pressure, BREATH_THRESHOLD, BREATH_MAX);
     int breathCC = map(constrainedPressure, BREATH_THRESHOLD, BREATH_MAX, 1, 127);
@@ -634,10 +643,10 @@ void loop() {
     static unsigned long lastMatch = 0;
     if (matched < 0) {
       if (currentNote >= 0 && millis() - lastMatch >= graceMs) {
-        sendDualNoteOff(currentNote);
+        sendUsbNoteOff(currentNote);
         currentNote = -1;
         isBlowing = false;
-        sendDualCC(2, 0);
+        sendUsbCC(2, 0);
       }
 
       return;
@@ -650,21 +659,21 @@ void loop() {
       // Breath attack -> Note On
       isBlowing = true;
       currentNote = targetNote;
-      sendDualCC(2, breathCC);
-      sendDualNoteOn(currentNote, breathCC);
+      sendUsbCC(2, breathCC);
+      sendUsbNoteOn(currentNote, breathCC);
       lastCC2 = breathCC;
     } else {
       // Legato note change while blowing
       if (targetNote != currentNote) {
-        sendDualNoteOn(targetNote, breathCC);
-        sendDualNoteOff(currentNote);
+        sendUsbNoteOn(targetNote, breathCC);
+        sendUsbNoteOff(currentNote);
         currentNote = targetNote;
       }
       // Continuous breath expression (MIDI CC 2)
       static unsigned long lastExpression = 0;
       if (breathCC != lastCC2 && millis() - lastExpression >= 6) {
         lastExpression = millis();
-        sendDualCC(2, breathCC);
+        sendUsbCC(2, breathCC);
         lastCC2 = breathCC;
       }
     }
@@ -672,10 +681,10 @@ void loop() {
     // Breath stopped -> Note Off
     isBlowing = false;
     if (currentNote >= 0) {
-      sendDualNoteOff(currentNote);
+      sendUsbNoteOff(currentNote);
       currentNote = -1;
     }
-    sendDualCC(2, 0);
+    sendUsbCC(2, 0);
     lastCC2 = 0;
   }
 
