@@ -53,3 +53,7 @@ Designed & Developed by OpenPipe (www.openpipe.cc).
 Traverso (ca. 1740) recordings by Itai Weissman, [Dgtal Revival](https://www.dgtalrevival.com/), from the supplied OpenPipe project. Preserve the original credit and check recording permissions before redistribution.
 
 [Board pinout](https://wiki.seeedstudio.com/XIAO_BLE/) · [Adafruit DAC](https://learn.adafruit.com/adafruit-tlv320dac3100-i2s-dac/pinouts)
+
+## Play mode
+
+In the configurator, expand **Fingering profile and recorder settings**. Choose **Breath** for pressure-controlled playing (default) or **Touch** for a fixed velocity and CC2 of 100 without blowing. Release all pads to stop in Touch mode. Release the pads, stop blowing and turn off drone and portamento before changing settings. **Apply** lasts until restart. **Save as startup** stores the mode with the other settings.

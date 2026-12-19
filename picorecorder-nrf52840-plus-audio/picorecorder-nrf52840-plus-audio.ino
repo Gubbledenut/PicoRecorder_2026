@@ -305,6 +305,7 @@ bool saveRecord(const uint8_t *data) {
 }
 
 // Keep hands clear while the MPR121 establishes its baseline.
+bool touchOnly = false;  // PC9 and factory defaults use breath.
 int touchLevel=5, settleMs=4, graceMs=30, profile=1;
 int rest[12], drops[12];
 uint16_t activePads = 0;
@@ -413,13 +414,20 @@ void processFrame(const uint8_t *d, size_t length, bool ble) {
     uint8_t cmd=d[6], result=0;
     if (cmd==1 && length==10 && (d[8]==3 || d[8]==5 || d[8]==6)) {
       // Read only.
-    } else if ((cmd==32 || cmd==33) && length==22 && d[8]=='P' && d[9]=='C' && d[10]==9) {
-      if (!validConfig(d+11)) result=1;
+    } else if ((cmd==32 || cmd==33) && d[8]=='P' && d[9]=='C' &&
+               ((length==22 && d[10]==9) || (length==23 && d[10]==11))) {
+      if (!validConfig(d+11) || (d[10]==11 && d[21]>1)) result=1;
       else if (isBlowing || droneActive || portamentoOn || !lastButtonState[BTN_LOW_BL] || !lastButtonState[BTN_LOW_BR] || (scanButtons() & 0xC0)) result=2;
       else {
+        // Legacy PC9 writes leave the current mode alone.
+        if (d[10]==11 && touchOnly != (d[21]!=0)) {
+          touchOnly = d[21]!=0;
+          breathArmed = false;
+          restSamples = 0;
+        }
         applyConfig(d+11);
         if (cmd==33) {
-          uint8_t storage[12]={'P',9};
+          uint8_t storage[12]={'P',uint8_t(touchOnly ? 11 : 9)};
           memcpy(storage+2,d+11,10);
           if (!saveRecord(storage)) result=3;
         }
@@ -440,7 +448,7 @@ void processFrame(const uint8_t *d, size_t length, bool ble) {
       const uint8_t state[] = {0xf0,0x7d,0x4f,0x50,0x26,1,98,reply[7],'P','C',10,
         uint8_t(buttons & 127), uint8_t(buttons >> 7),
         uint8_t(offset & 127), uint8_t(offset >> 7), midiChannel, currentProgram,
-        uint8_t(portamentoOn | (droneActive << 1)), 0xf7};
+        uint8_t(portamentoOn | (droneActive << 1) | 4 | (touchOnly ? 8 : 0)), 0xf7};
       replyFrame(ble,state,sizeof(state));
     }
   }
@@ -477,8 +485,10 @@ void setup() {
   TinyUSBDevice.attach();
   storageReady=mountStorage();
   uint8_t saved[12];
-  if(readRecord("/rec.bin",saved) && saved[0]=='P' && saved[1]==9 && validConfig(saved+2))
+  if(readRecord("/rec.bin",saved) && saved[0]=='P' && (saved[1]==9 || saved[1]==11) && validConfig(saved+2)) {
+    touchOnly = saved[1]==11;
     applyConfig(saved+2);
+  }
   if(storageReady) startBleMidi();
   else Serial.println("Storage unavailable: MIDI via USB only");
   analogReference(AR_INTERNAL); // 0..3.6 V conversion range, GPIO limit still 3.3 V.
@@ -681,10 +691,10 @@ void scanRecorder() {
     Serial.println();
   }
 
-  if (breathGate(pressure)) {
+  if (touchOnly ? touched != 0 : breathGate(pressure)) {
     // Map divided MPX5010GP reading to MIDI CC2 (Breath) & Note Velocity
     int constrainedPressure = constrain(pressure, BREATH_THRESHOLD, BREATH_MAX);
-    int breathCC = map(constrainedPressure, BREATH_THRESHOLD, BREATH_MAX, 1, 127);
+    int breathCC = touchOnly ? 100 : map(constrainedPressure, BREATH_THRESHOLD, BREATH_MAX, 1, 127);
 
     // Allow brief transitions, then silence an invalid fingering.
     static unsigned long lastMatch = 0;

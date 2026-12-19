@@ -9,7 +9,7 @@
  *
 
  * Earle Philhower Arduino-Pico core 6.5.0, Seeed XIAO RP2040, Adafruit TinyUSB.
- * Libraries: Control Surface, Adafruit MPR121, Adafruit BusIO.
+ * Libraries: Adafruit TinyUSB, Adafruit MPR121, Adafruit BusIO.
  * USB powered. See XIAORecorder-wiring.pdf for schematic and component values.
  * D0 / GP26 = MPX5010GP via 10k series, 15k to ground.
  * D4 / GP6 = SDA, D5 / GP7 = SCL on Wire, 3.3 V MPR121 at 0x5A.
@@ -43,8 +43,7 @@
 #include <Wire.h>
 #include <EEPROM.h>
 #include <Adafruit_MPR121.h>
-#include <Control_Surface.h>
-
+#include <Adafruit_TinyUSB.h>
 // ============================================================================
 // CUSTOM AUXILIARY BUTTON CONFIGURATION (SW7 & SW8)
 // ============================================================================
@@ -79,7 +78,7 @@ const int MOD_WHEEL_AMOUNT  = 90;   // Range: 0 to 127 (CC 1 vibrato depth when 
 // ============================================================================
 
 // --- USB MIDI ---
-USBMIDI_Interface midi_usb;
+Adafruit_USBD_MIDI usbMidi;
 
 // --- MPR121 Software Self-Calibrating Touch Setup ---
 Adafruit_MPR121 cap = Adafruit_MPR121();
@@ -245,37 +244,33 @@ const Fingering teensyTable[] = {
 const int NUM_FINGERINGS = sizeof(fingeringTable) / sizeof(fingeringTable[0]);
 
 // --- USB MIDI helpers ---
-Channel getCSChannel() {
-  return Channel(midiChannel - 1); // Control Surface uses 0-indexed channels (0..15)
+void sendMessage(uint8_t type, uint8_t a, uint8_t b) {
+  const uint8_t status = type | (midiChannel - 1);
+  uint8_t packet[4] = {uint8_t(type >> 4), status, a, b};
+  if (TinyUSBDevice.mounted()) usbMidi.writePacket(packet);
+}
+void sendUsbNoteOn(uint8_t n,uint8_t v) { sendMessage(0x90,n,v); }
+void sendUsbNoteOff(uint8_t n) { sendMessage(0x80,n,0); }
+void sendUsbCC(uint8_t cc,uint8_t v) { sendMessage(0xb0,cc,v); }
+void sendUsbProgramChange(uint8_t p) { sendMessage(0xc0,p,0); }
+void sendUsbPitchBend(int offset) {
+  int v=constrain(8192+offset,0,16383);
+  sendMessage(0xe0,v&127,v>>7);
 }
 
-void sendUsbNoteOn(uint8_t note, uint8_t velocity) {
-  MIDIAddress addr { note, getCSChannel() };
-  midi_usb.sendNoteOn(addr, velocity);
-}
-
-void sendUsbNoteOff(uint8_t note) {
-  MIDIAddress addr { note, getCSChannel() };
-  midi_usb.sendNoteOff(addr, 0);
-}
-
-void sendUsbCC(uint8_t controller, uint8_t value) {
-  MIDIAddress addr { controller, getCSChannel() };
-  midi_usb.sendControlChange(addr, value);
-}
-
-void sendUsbPitchBend(int bendOffset) {
-  // Control Surface Pitch Bend expects 14-bit unsigned value (0..16383, center = 8192)
-  uint16_t bend14 = constrain(8192 + bendOffset, 0, 16383);
-  midi_usb.sendPitchBend(getCSChannel(), bend14);
-}
-
-void sendUsbProgramChange(uint8_t program) {
-  MIDIAddress addr { program, getCSChannel() };
-  midi_usb.sendProgramChange(addr);
+void replyFrame(const uint8_t *d,size_t n) {
+  while (n) {
+    uint8_t packet[4]={uint8_t(n>3 ? 4 : 4+n),0,0,0};
+    size_t count=n>3 ? 3 : n;
+    memcpy(packet+1,d,count);
+    if (!usbMidi.writePacket(packet)) return;
+    d+=count;
+    n-=count;
+  }
 }
 
 // Keep hands clear while the MPR121 establishes its baseline.
+bool touchOnly = false;  // PC9 and factory defaults use breath.
 int touchLevel=5, settleMs=4, graceMs=30, profile=1;
 int rest[12], drops[12];
 uint16_t activePads = 0;
@@ -378,54 +373,77 @@ uint16_t visibleButtons() {
   return recentButtons;
 }
 
-struct RecorderCallbacks : MIDI_Callbacks {
-  void onSysExMessage(MIDI_Interface &port, SysExMessage msg) override {
-    const uint8_t *d=msg.data;
-    const uint8_t header[]={0xf0,0x7d,0x4f,0x50,0x26,1};
-    if (msg.length<10 || memcmp(d,header,6) || d[msg.length-1]!=0xf7) return;
-    uint8_t cmd=d[6], result=0;
-    if (cmd==1 && msg.length==10 && (d[8]==3 || d[8]==5 || d[8]==6)) {
-      // Read only.
-    } else if ((cmd==32 || cmd==33) && msg.length==22 && d[8]=='P' && d[9]=='C' && d[10]==9) {
-      if (!validConfig(d+11)) result=1;
-      else if (isBlowing || droneActive || portamentoOn || !lastButtonState[BTN_LOW_BL] || !lastButtonState[BTN_LOW_BR] || (scanButtons() & 0xC0)) result=2;
-      else {
-        applyConfig(d+11);
-        if (cmd==33) {
-          uint8_t storage[12]={'P',9};
-          memcpy(storage+2,d+11,10);
-          EEPROM.put(0,storage);
-          if (!EEPROM.commit()) result=3;
-        }
+void processFrame(const uint8_t *d, size_t length) {
+  const uint8_t header[]={0xf0,0x7d,0x4f,0x50,0x26,1};
+  if (length<10 || memcmp(d,header,6) || d[length-1]!=0xf7) return;
+  uint8_t cmd=d[6], result=0;
+  if (cmd==1 && length==10 && (d[8]==3 || d[8]==5 || d[8]==6)) {
+    // Read only.
+  } else if ((cmd==32 || cmd==33) && d[8]=='P' && d[9]=='C' &&
+             ((length==22 && d[10]==9) || (length==23 && d[10]==11))) {
+    if (!validConfig(d+11) || (d[10]==11 && d[21]>1)) result=1;
+    else if (isBlowing || droneActive || portamentoOn || !lastButtonState[BTN_LOW_BL] || !lastButtonState[BTN_LOW_BR] || (scanButtons() & 0xC0)) result=2;
+    else {
+      // Legacy PC9 writes leave the current mode alone.
+      if (d[10]==11 && touchOnly != (d[21]!=0)) {
+        touchOnly = d[21]!=0;
+        breathArmed = false;
+        restSamples = 0;
       }
-    } else return;
-    uint8_t reply[27]={0xf0,0x7d,0x4f,0x50,0x26,1,uint8_t(cmd|64),d[7],'P','C',9,result};
-    int values[]={profile,touchLevel,BREATH_THRESHOLD&127,BREATH_THRESHOLD>>7,
-      BREATH_MAX&127,BREATH_MAX>>7,settleMs,graceMs,AUX1_MODE,AUX2_MODE,
-      activePads&127,activePads>>7,lastPressure&127,lastPressure>>7};
-    for(int i=0;i<14;i++) reply[i+12]=values[i];
-    reply[26]=0xf7;
-    midi_usb.sendSysEx(reply);
-
-    // Supplement only live polls. Legacy configurators ignore this separate frame.
-    if (cmd == 1 && d[8] == 6) {
-      const uint16_t buttons = visibleButtons();
-      const int offset = constrain(transpose, -8192, 8191) + 8192;
-      const uint8_t state[] = {0xf0,0x7d,0x4f,0x50,0x26,1,98,reply[7],'P','C',10,
-        uint8_t(buttons & 127), uint8_t(buttons >> 7),
-        uint8_t(offset & 127), uint8_t(offset >> 7), midiChannel, currentProgram,
-        uint8_t(portamentoOn | (droneActive << 1)), 0xf7};
-      midi_usb.sendSysEx(state);
+      applyConfig(d+11);
+      if (cmd==33) {
+        uint8_t storage[12]={'P',uint8_t(touchOnly ? 11 : 9)};
+        memcpy(storage+2,d+11,10);
+        EEPROM.put(0,storage);
+        if (!EEPROM.commit()) result=3;
+      }
     }
+  } else return;
+  uint8_t reply[27]={0xf0,0x7d,0x4f,0x50,0x26,1,uint8_t(cmd|64),d[7],'P','C',9,result};
+  int values[]={profile,touchLevel,BREATH_THRESHOLD&127,BREATH_THRESHOLD>>7,
+    BREATH_MAX&127,BREATH_MAX>>7,settleMs,graceMs,AUX1_MODE,AUX2_MODE,
+    activePads&127,activePads>>7,lastPressure&127,lastPressure>>7};
+  for(int i=0;i<14;i++) reply[i+12]=values[i];
+  reply[26]=0xf7;
+  replyFrame(reply,sizeof(reply));
+
+  // Supplement only live polls. Legacy configurators ignore this separate frame.
+  if (cmd == 1 && d[8] == 6) {
+    const uint16_t buttons = visibleButtons();
+    const int offset = constrain(transpose, -8192, 8191) + 8192;
+    const uint8_t state[] = {0xf0,0x7d,0x4f,0x50,0x26,1,98,reply[7],'P','C',10,
+      uint8_t(buttons & 127), uint8_t(buttons >> 7),
+      uint8_t(offset & 127), uint8_t(offset >> 7), midiChannel, currentProgram,
+      uint8_t(portamentoOn | (droneActive << 1) | 4 | (touchOnly ? 8 : 0)), 0xf7};
+    replyFrame(state,sizeof(state));
   }
-} recorderCallbacks;
+}
+
+void serviceMidi() {
+  static uint8_t buf[64];
+  static size_t used=0;
+  uint8_t packet[4];
+  for (int i=0;i<16 && usbMidi.readPacket(packet);i++) {
+    uint8_t cin=packet[0]&15;
+    if (cin<4 || cin>7) continue;
+    if (packet[1]==0xf0) used=0;
+    const size_t n=cin==4 ? 3 : cin-4;
+    if (used+n>sizeof(buf)) {used=0;continue;}
+    memcpy(buf+used,packet+1,n);
+    used+=n;
+    if(cin!=4){processFrame(buf,used);used=0;}
+  }
+}
 
 void setup() {
   EEPROM.begin(64);
   uint8_t saved[12];
   EEPROM.get(0, saved);
-  if (saved[0]=='P' && saved[1]==9 && validConfig(saved+2)) applyConfig(saved+2);
-  midi_usb.setCallbacks(recorderCallbacks);
+  if (saved[0]=='P' && (saved[1]==9 || saved[1]==11) && validConfig(saved+2)) {
+    touchOnly = saved[1]==11;
+    applyConfig(saved+2);
+  }
+
   // Configure 12-bit ADC for smooth MPX5010GP readings
   analogReadResolution(12);
 
@@ -443,7 +461,12 @@ void setup() {
   Wire.begin();
 
   // Initialize USB MIDI.
-  MIDI_Interface::beginAll();
+  TinyUSBDevice.detach();
+  TinyUSBDevice.setProductDescriptor("XIAORecorder RP2040");
+  usbMidi.setStringDescriptor("XIAORecorder RP2040");
+  usbMidi.begin();
+  delay(50);
+  TinyUSBDevice.attach();
 
   // Short delay so power and hand movement settle before calibrating MPR121
   delay(600);
@@ -602,7 +625,7 @@ constexpr bool ENABLE_PAD_LOG = false;
 
 void loop() {
   // Service USB MIDI.
-  MIDI_Interface::updateAll();
+  serviceMidi();
 
   static unsigned long scanStart = 0;
   if (micros() - scanStart < 1200) return;
@@ -634,10 +657,10 @@ void loop() {
     Serial.println();
   }
 
-  if (breathGate(pressure)) {
+  if (touchOnly ? touched != 0 : breathGate(pressure)) {
     // Map divided MPX5010GP reading to MIDI CC2 (Breath) & Note Velocity
     int constrainedPressure = constrain(pressure, BREATH_THRESHOLD, BREATH_MAX);
-    int breathCC = map(constrainedPressure, BREATH_THRESHOLD, BREATH_MAX, 1, 127);
+    int breathCC = touchOnly ? 100 : map(constrainedPressure, BREATH_THRESHOLD, BREATH_MAX, 1, 127);
 
     // Allow brief transitions, then silence an invalid fingering.
     static unsigned long lastMatch = 0;
