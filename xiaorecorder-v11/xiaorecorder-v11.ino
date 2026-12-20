@@ -1,6 +1,6 @@
 /*
- * XIAORecorder v11 | Seeed Studio XIAO RP2040 | USB MIDI only
- * Adapted from Picocorder v11. Retains OpenPipe PC9 settings and PC10 monitor.
+ * XIAORecorder v12 | Seeed Studio XIAO RP2040 | USB MIDI only
+ * Adapted from Picocorder v11. OpenPipe PC9 settings, PC10 monitor and PC11 play mode.
  * Original Teensycorder © 2020 Michael Koopman, KOOP Instruments
  * https://www.koopinstruments.com/instrument-projects/teensycorder
  * Original sketch licensed under the GNU GPL, version 3 or any later version.
@@ -13,9 +13,10 @@
  * USB powered. See XIAORecorder-wiring.pdf for schematic and component values.
  * D0 / GP26 = MPX5010GP via 10k series, 15k to ground.
  * D4 / GP6 = SDA, D5 / GP7 = SCL on Wire, 3.3 V MPR121 at 0x5A.
- * D1..D3 = active-low rows. D6..D8 = pulled-up columns.
+ * Default rows D1/D2 (left), D3/D8 (right). Shared columns D6/D7.
+ * Reset/recalibrate: normally open switch from D10 to GND, no diode.
  * Each column -> NO switch -> diode anode -> striped cathode -> row.
- * Never connect a matrix switch to a common ground. D9 and D10 are spare.
+ * Never connect a matrix switch to a common ground.
  *
  *    MPR121 ELECTRODE CHANNELS -> BRASS TOUCH FASTENERS (Top-to-Bottom Order)
  *    ------------------------------------------------------------------------
@@ -94,27 +95,34 @@ int breathReadings[SMOOTH_SAMPLES];
 int readIndex = 0;
 long breathTotal = 0;
 
+// Set false for the original 3x3 wiring in the PDF. See README for both layouts.
+constexpr char firmwareVersion[] = "XIAO RP2040 recorder v12";
+constexpr bool separateReset = true;
 // Row-major switch IDs also define the bit order in the OpenPipe monitor.
 enum ButtonId {
   BTN_UP_TL, BTN_UP_TR, BTN_UP_BL,
   BTN_UP_BR, BTN_LOW_TL, BTN_LOW_TR,
   BTN_LOW_BL, BTN_LOW_BR, BTN_META
 };
-constexpr uint8_t rowPins[3] = {27, 28, 29}; // D1, D2, D3
-constexpr uint8_t colPins[3] = {0, 1, 2};    // D6, D7, D8
+constexpr uint8_t rowPins[] = {D1, D2, D3, D8};
+constexpr uint8_t colPins[] = {D6, D7, D8};
+constexpr int matrixRows = separateReset ? 4 : 3;
+constexpr int matrixCols = separateReset ? 2 : 3;
+static_assert(matrixRows * matrixCols + separateReset == 9, "Check switch count");
 static_assert(D0 == PRESSURE_PIN && D4 == I2C_SDA_PIN && D5 == I2C_SCL_PIN,
               "Unexpected XIAO pin map");
 uint16_t scanButtons() {
   uint16_t mask = 0;
-  for (int row = 0; row < 3; ++row) {
+  for (int row = 0; row < matrixRows; ++row) {
     // Keep inactive rows high impedance. Only sink current through the selected row.
     digitalWrite(rowPins[row], LOW);
     pinMode(rowPins[row], OUTPUT);
     delayMicroseconds(20);
-    for (int col = 0; col < 3; ++col)
-      if (digitalRead(colPins[col]) == LOW) mask |= 1u << (3*row + col);
+    for (int col = 0; col < matrixCols; ++col)
+      if (digitalRead(colPins[col]) == LOW) mask |= 1u << (matrixCols*row + col);
     pinMode(rowPins[row], INPUT);
   }
+  if (separateReset && digitalRead(D10) == LOW) mask |= 1u << BTN_META;
   return mask;
 }
 
@@ -452,8 +460,10 @@ void setup() {
     breathReadings[i] = 0;
   }
 
-  for (uint8_t pin : rowPins) pinMode(pin, INPUT);
-  for (uint8_t pin : colPins) pinMode(pin, INPUT_PULLUP);
+  // D8 is a row in 4x2 and a column in 3x3. Only initialise active lines.
+  for (int i=0; i<matrixRows; ++i) pinMode(rowPins[i], INPUT);
+  for (int i=0; i<matrixCols; ++i) pinMode(colPins[i], INPUT_PULLUP);
+  if (separateReset) pinMode(D10, INPUT_PULLUP);
 
   // The XIAO board variant maps Wire to GP6 / GP7.
   Wire.setSDA(I2C_SDA_PIN);
@@ -473,6 +483,7 @@ void setup() {
 
   Serial.begin(115200);
   calibrateTouchPads();
+  if (Serial) Serial.println(firmwareVersion);
 }
 
 int getSmoothedPressure() {

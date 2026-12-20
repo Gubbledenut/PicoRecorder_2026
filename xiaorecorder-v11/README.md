@@ -1,4 +1,4 @@
-# XIAORecorder v11
+# XIAORecorder v12
 
 USB MIDI for the **standard Seeed Studio XIAO RP2040**. This separate port of Picocorder V11 keeps the Teensycorder and V8 fingering tables, breath CC2, pressure fault protection, flash settings and OpenPipe button monitor. It has no Bluetooth or onboard sample playback.
 
@@ -10,9 +10,27 @@ USB MIDI for the **standard Seeed Studio XIAO RP2040**. This separate port of Pi
 2. Install Adafruit TinyUSB, Adafruit MPR121 and Adafruit BusIO. Wire and EEPROM come with the board package.
 3. Follow sheet 3 before connecting the divider junction to D0. Use USB power only. Open the sketch in its matching folder and compile. No precompiled binary is supplied.
 4. Keep all touch pads clear and the breath sensor at rest during startup. The reset key repeats calibration. If startup stalls, check the MPR121 at 0x5A on D4/D5 and use Serial Monitor at 115200.
-5. In OpenPipe select the recorder MIDI port. This sketch deliberately keeps the Picocorder protocol so the panel may still say Pico 2 W. Ignore the Pico GP12/GP13 labels for auxiliary keys. On the XIAO they are SW7 (D3/D6) and SW8 (D3/D7).
+5. In OpenPipe select the recorder MIDI port. This sketch deliberately keeps the Picocorder protocol so the panel may still say Pico 2 W. Ignore the Pico GP12/GP13 labels for auxiliary keys. On the XIAO they are SW7 (D8/D6) and SW8 (D8/D7) with the default wiring.
 
-## Matrix
+## Default wiring • two four-button banks and a separate reset
+
+Sheet 2 of the wiring PDF shows the default `separateReset = true` layout.
+
+| Bank | Row (striped diode ends) | D6 column | D7 column |
+| --- | --- | --- | --- |
+| Left | D1 | SW1 octave up | SW2 octave down |
+| Left | D2 | SW3 semitone up | SW4 semitone down |
+| Right | D3 | SW5 channel up | SW6 channel down |
+| Right | D8 | SW7 Aux 1 | SW8 Aux 2 |
+
+Each bank uses two row wires and the same two column lines. Wire each of SW1–SW8 from column → normally open switch → diode → row, with the stripe towards the row. Fit eight BAT85S or 1N4148 diodes. Keep these switches isolated from ground.
+
+Connect **SW9 directly between D10 and GND**, normally open, without a diode. The internal pull-up is enabled. This triggers the existing software reset and touch recalibration. Leave the board RST pad alone. Release the touch pads during recalibration.
+
+## Legacy 3×3 switch wiring
+
+Set `separateReset = false` before compiling for the original 3×3 switch wiring. D10 is unused in this layout.
+
 
 Use nine independent normally open switches. For each key connect **column → switch → unbanded diode end → banded end → row**. Use nine BAT85S or nine 1N4148 diodes. Remove any common ground link from an existing switch assembly before using this matrix.
 

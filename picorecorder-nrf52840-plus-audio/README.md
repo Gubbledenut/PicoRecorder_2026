@@ -1,10 +1,29 @@
-# PicoRecorder Audio • XIAO nRF52840 Plus
+# PicoRecorder Audio v12 • XIAO nRF52840 Plus
 
 A standalone MIDI Baroque recorder derived from Picocorder V11. The two fingering tables, pressure gate and nine controls are from the recorder. No chanter firmware, sample player board, keypad expander, SD card or computer is needed for local sound.
 
 [Four-sheet schematic and component list](PicoRecorder-nRF52840-Plus-wiring.pdf) · [Main sketch](picorecorder-nrf52840-plus-audio.ino)
 
-## Hardware
+## Default wiring • two four-button banks and a separate reset
+
+Sheet 2 of the wiring PDF shows the default `separateReset = true` layout.
+
+| Bank | Row (striped diode ends) | D6 column | D7 column |
+| --- | --- | --- | --- |
+| Left | D1 | SW1 octave up | SW2 octave down |
+| Left | D2 | SW3 semitone up | SW4 semitone down |
+| Right | D3 | SW5 channel up | SW6 channel down |
+| Right | D8 | SW7 Aux 1 | SW8 Aux 2 |
+
+Each bank uses two row wires and the same two column lines. Wire each of SW1–SW8 from column → normally open switch → diode → row, with the stripe towards the row. Fit eight BAT85S or 1N4148 diodes. Keep these switches isolated from ground.
+
+Connect **SW9 directly between D10 and GND**, normally open, without a diode. The internal pull-up is enabled. This triggers the existing software reset and touch recalibration. Leave the board RST pad alone. Release the touch pads during recalibration.
+
+## Legacy 3×3 switch wiring
+
+Set `separateReset = false` before compiling for the original 3×3 switch wiring. D10 is unused in this layout.
+
+### Original pin table
 
 Use the **Seeed XIAO nRF52840 Plus** with the extra D11–D13 pads. Use USB power for this design. The MPX5010GP and DAC VIN use USB 5 V. Do not put 5 V on a GPIO. The pressure divider and a shared ground are essential. A battery alone does not provide this design’s 5 V rail.
 

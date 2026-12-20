@@ -1,6 +1,6 @@
 /*
- * PicoRecorder Audio | Seeed XIAO nRF52840 Plus | USB MIDI + BLE MIDI + Traverso
- * Adapted from Picocorder v11. Retains OpenPipe PC9 settings and PC10 monitor.
+ * PicoRecorder Audio v12 | Seeed XIAO nRF52840 Plus | USB MIDI + BLE MIDI + Traverso
+ * Adapted from Picocorder v11. OpenPipe PC9 settings, PC10 monitor and PC11 play mode.
  * Original Teensycorder © 2020 Michael Koopman, KOOP Instruments
  * https://www.koopinstruments.com/instrument-projects/teensycorder
  * Original sketch licensed under the GNU GPL, version 3 or any later version.
@@ -10,8 +10,9 @@
 
  * Seeed nRF52 Boards 1.1.13, S140 7.3.0. See README.md for libraries.
  * D0 breath via 10k / 15k divider. D4/D5 I2C for MPR121 and TLV320DAC3100.
- * D9 DAC reset, D11 data, D12 BCLK, D13 word select. D10 spare.
- * D1..D3 = active-low rows. D6..D8 = pulled-up columns.
+ * D9 DAC reset, D11 data, D12 BCLK, D13 word select.
+ * Default rows D1/D2 (left), D3/D8 (right). Shared columns D6/D7.
+ * Reset/recalibrate: normally open switch from D10 to GND, no diode.
  * Each column -> NO switch -> diode anode -> striped cathode -> row.
  * Never connect a matrix switch to a common ground.
  *
@@ -98,27 +99,34 @@ int breathReadings[SMOOTH_SAMPLES];
 int readIndex = 0;
 long breathTotal = 0;
 
+// Set false for the original 3x3 wiring in the PDF. See README for both layouts.
+constexpr char firmwareVersion[] = "XIAO nRF52840 Plus recorder v12";
+constexpr bool separateReset = true;
 // Row-major switch IDs also define the bit order in the OpenPipe monitor.
 enum ButtonId {
   BTN_UP_TL, BTN_UP_TR, BTN_UP_BL,
   BTN_UP_BR, BTN_LOW_TL, BTN_LOW_TR,
   BTN_LOW_BL, BTN_LOW_BR, BTN_META
 };
-constexpr uint8_t rowPins[3] = {D1, D2, D3}; // D1, D2, D3
-constexpr uint8_t colPins[3] = {D6, D7, D8};    // D6, D7, D8
+constexpr uint8_t rowPins[] = {D1, D2, D3, D8};
+constexpr uint8_t colPins[] = {D6, D7, D8};
+constexpr int matrixRows = separateReset ? 4 : 3;
+constexpr int matrixCols = separateReset ? 2 : 3;
+static_assert(matrixRows * matrixCols + separateReset == 9, "Check switch count");
 static_assert(D0 == PRESSURE_PIN && D4 == I2C_SDA_PIN && D5 == I2C_SCL_PIN,
               "Unexpected XIAO pin map");
 uint16_t scanButtons() {
   uint16_t mask = 0;
-  for (int row = 0; row < 3; ++row) {
+  for (int row = 0; row < matrixRows; ++row) {
     // Keep inactive rows high impedance. Only sink current through the selected row.
     digitalWrite(rowPins[row], LOW);
     pinMode(rowPins[row], OUTPUT);
     delayMicroseconds(20);
-    for (int col = 0; col < 3; ++col)
-      if (digitalRead(colPins[col]) == LOW) mask |= 1u << (3*row + col);
+    for (int col = 0; col < matrixCols; ++col)
+      if (digitalRead(colPins[col]) == LOW) mask |= 1u << (matrixCols*row + col);
     pinMode(rowPins[row], INPUT);
   }
+  if (separateReset && digitalRead(D10) == LOW) mask |= 1u << BTN_META;
   return mask;
 }
 
@@ -499,11 +507,14 @@ void setup() {
     breathReadings[i] = 0;
   }
 
-  for (uint8_t pin : rowPins) pinMode(pin, INPUT);
-  for (uint8_t pin : colPins) pinMode(pin, INPUT_PULLUP);
+  // D8 is a row in 4x2 and a column in 3x3. Only initialise active lines.
+  for (int i=0; i<matrixRows; ++i) pinMode(rowPins[i], INPUT);
+  for (int i=0; i<matrixCols; ++i) pinMode(colPins[i], INPUT_PULLUP);
+  if (separateReset) pinMode(D10, INPUT_PULLUP);
 
   Wire.begin();
   calibrateTouchPads();
+  if (Serial) Serial.println(firmwareVersion);
   if (!beginRecorderAudio(SPEAKER_OUTPUT,DAC_LEVEL_DB))
     Serial.println("DAC missing or setup failed. MIDI remains available.");
 }
