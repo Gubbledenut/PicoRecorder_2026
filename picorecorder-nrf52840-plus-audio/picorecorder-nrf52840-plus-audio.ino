@@ -84,6 +84,8 @@ const int MOD_WHEEL_AMOUNT  = 90;   // Range: 0 to 127 (CC 1 vibrato depth when 
 
 // --- USB MIDI ---
 Adafruit_USBD_MIDI usbMidi;
+bool usbMidiReady = false;
+bool padsReady = false;
 
 // --- MPR121 Software Self-Calibrating Touch Setup ---
 Adafruit_MPR121 cap = Adafruit_MPR121();
@@ -259,7 +261,7 @@ const int NUM_FINGERINGS = sizeof(fingeringTable) / sizeof(fingeringTable[0]);
 void sendMessage(uint8_t type, uint8_t a, uint8_t b) {
   const uint8_t status = type | (midiChannel - 1);
   uint8_t packet[4] = {uint8_t(type >> 4), status, a, b};
-  if (TinyUSBDevice.mounted()) usbMidi.writePacket(packet);
+  if (usbMidiReady && TinyUSBDevice.mounted()) usbMidi.writePacket(packet);
   if (bleMidiSubscribed()) sendBleMidi(status,a,b);
 }
 void sendRecorderNoteOn(uint8_t n,uint8_t v) { sendMessage(0x90,n,v); }
@@ -273,6 +275,7 @@ void sendRecorderPitchBend(int offset) {
 
 void replyFrame(bool ble,const uint8_t *d,size_t n) {
   if (ble) { sendBleMidiSysEx(d,n); return; }
+  if (!usbMidiReady) return;
   while (n) {
     uint8_t packet[4]={uint8_t(n>3 ? 4 : 4+n),0,0,0};
     size_t count=n>3 ? 3 : n;
@@ -370,10 +373,10 @@ bool breathGate(int pressure) {
 void calibrateTouchPads() {
   breathArmed = false;
   restSamples = 0;
-  while (!cap.begin(0x5A, &Wire, 5, 3)) {
-    if (Serial) Serial.println("MPR121 missing at 0x5A. Check D4 SDA and D5 SCL.");
-    delay(1000);
-  }
+  padsReady = false;
+  activePads = 0;
+  isBlowing = false;
+  if (!cap.begin(0x5A, &Wire, 5, 3)) return;
   Wire.setClock(400000);
   delay(1200);
   int sums[12] = {};
@@ -383,8 +386,7 @@ void calibrateTouchPads() {
   }
   for (int i = 0; i < 12; ++i)
     rest[i] = (sums[i] + (sums[i] < 0 ? -16 : 16)) / 32;
-  activePads = 0;
-  isBlowing = false;
+  padsReady = true;
 }
 
 int lastPressure = 0;
@@ -479,7 +481,7 @@ void serviceMidi() {
   static uint8_t buf[64];
   static size_t used=0;
   uint8_t packet[4];
-  for (int i=0;i<16 && usbMidi.readPacket(packet);i++) {
+  for (int i=0;i<16 && usbMidiReady && usbMidi.readPacket(packet);i++) {
     uint8_t cin=packet[0]&15;
     if (cin<4 || cin>7) continue;
     if (packet[1]==0xf0) used=0;
@@ -501,8 +503,11 @@ void setup() {
   Serial.begin(115200);
   TinyUSBDevice.detach();
   TinyUSBDevice.setProductDescriptor("PicoRecorder nRF");
-  usbMidi.setStringDescriptor("PicoRecorder nRF");
-  usbMidi.begin();
+  // Seeed 1.1.13 can include the older inline setStringDescriptor()
+  // which overwrites the MIDI cable count in Adafruit TinyUSB 3.8.x.
+  // Keep the product name above and use the library's cable setter.
+  usbMidi.setCables(1);
+  usbMidiReady = usbMidi.begin();
   delay(500);
   TinyUSBDevice.attach();
   storageReady=mountStorage();
@@ -716,12 +721,32 @@ constexpr bool ENABLE_PAD_LOG = false;
 
 void scanRecorder() {
   serviceMidi();
+  if (!usbMidiReady && Serial) {
+    static uint32_t lastWarning = 0;
+    if (millis() - lastWarning >= 3000) {
+      lastWarning = millis();
+      Serial.println("USB MIDI registration failed. Check TinyUSB installation.");
+    }
+  }
 
   static unsigned long scanStart = 0;
   if (micros() - scanStart < 1200) return;
   scanStart = micros();
   handleButtons();
 
+  // Keep SysEx discovery, settings and SW9 working on a bare board.
+  // Never use floating pressure or an empty pad mask to start a note.
+  if (!padsReady) {
+    lastPressure = 0;
+    static uint32_t lastProbe = 0;
+    if (millis() - lastProbe >= 1000) {
+      lastProbe = millis();
+      Wire.beginTransmission(0x5A);
+      if (Wire.endTransmission() == 0) calibrateTouchPads();
+      if (Serial && !padsReady) Serial.println("Configuration only: MPR121 missing at 0x5A.");
+    }
+    return;
+  }
   int pressure = lastPressure = getSmoothedPressure();
   uint16_t touched = readPads();
   int matched = settledNote(lookupNote(touched), millis());
