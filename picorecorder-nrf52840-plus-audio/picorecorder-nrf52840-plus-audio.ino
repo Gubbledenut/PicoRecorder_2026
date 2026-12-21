@@ -191,6 +191,7 @@ const Fingering fingeringTable[] = {
   { THUMB_BOTH | F2,                                                12 }, // C5
   { F2,                                                             13 }, // C#5 (Thumb open)
   { THUMBL | F2,                                                    13 }, // C#5 (Half-thumb)
+  { THUMB_BOTH, 13 }, // C#5 alternative: only ELE0 and ELE1 covered
   { F2 | F3 | F4 | F5 | F6_BOTH,                                    14 }, // D5 (Thumb open)
 
   // Upper Register (Half-Thumb: THUMBL covered, THUMBR open)
@@ -226,6 +227,7 @@ const Fingering teensyTable[] = {
   {0x007, 11},
   {0x00B, 12},
   {0x00C, 13},
+  {THUMB_BOTH, 13}, // C#5 alternative: only ELE0 and ELE1 covered
   {0x7FC, 14},
   {0x008, 14},
   {0x1FC, 15},
@@ -557,6 +559,7 @@ int lookupNote(uint16_t touchedMask) {
     return -1;
   }
   // Only the fully closed instrument uses the bell (low B).
+  if (touchedMask == (THUMB_BOTH | BELL)) return -1; // Thumb-only C#5 requires an open bell.
   if (touchedMask != 0x0FFF) touchedMask &= ~BELL;
 
   for (int i = 0; i < NUM_FINGERINGS; i++) {
