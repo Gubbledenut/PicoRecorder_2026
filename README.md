@@ -11,7 +11,7 @@ OpenPipe 2026 is maintained by David Jacobs and builds on OpenPipe by Xulio Coir
 
 ## Programmable switches in v13
 
-SW1 and SW2 shift octave up and down. SW3 and SW4 shift semitones up and down. SW9 resets and recalibrates. The wiring stays the same even where earlier diagrams show channel buttons.
+SW1 and SW2 shift octave up and down. SW3 and SW4 shift semitones up and down. SW9 sends MIDI Panic, restores the C4 reference and recalibrates the touch pads. Leave the pads untouched for about 1.5 seconds. Saved settings are preserved. The wiring stays the same even where earlier diagrams show channel buttons.
 
 Choose actions for SW5 to SW8 in the recorder settings. SW5 and SW6 start disabled. SW7 and SW8 retain the existing Aux 1 and Aux 2 assignments. MIDI CC sends 127 on press and 0 on release. Choose a controller from 0 to 119 and avoid CC2, which carries breath. MIDI Panic stops notes and resets controllers on channel 1. Release the panic button and stop blowing or lift all fingers in touch mode before playing again.
 

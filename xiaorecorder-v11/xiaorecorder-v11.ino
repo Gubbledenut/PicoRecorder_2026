@@ -587,9 +587,15 @@ void triggerAuxAction(int mode, bool pressed) {
 
 constexpr uint8_t AUX_PANIC = 10;
 bool panicMuted = false;
+uint8_t activeCCButtons = 0;
 
 void midiPanic() {
   panicMuted = true;
+  // Release only controllers actually held, including user-assigned CCs.
+  for (uint8_t i=0; i<4; ++i) {
+    if (activeCCButtons & (1u << i)) sendUsbCC(auxExtra[i+2], 0);
+  }
+  activeCCButtons = 0;
   if (currentNote>=0) sendUsbNoteOff(currentNote);
   if (droneActive && droneNote>=0) sendUsbNoteOff(droneNote);
   currentNote = droneNote = -1;
@@ -614,8 +620,13 @@ void handleAux(uint8_t index, bool pressed) {
     return;
   }
   if (panicHeld && pressed) return;
-  if (mode==AUX_CC) sendUsbCC(auxExtra[index+2], pressed ? 127 : 0);
-  else triggerAuxAction(mode,pressed);
+  if (mode==AUX_CC) {
+    const uint8_t bit = 1u << index;
+    if (pressed) activeCCButtons |= bit;
+    else if (activeCCButtons & bit) activeCCButtons &= ~bit;
+    else return; // Panic already released this controller.
+    sendUsbCC(auxExtra[index+2], pressed ? 127 : 0);
+  } else triggerAuxAction(mode,pressed);
 }
 
 void handleButtons() {
@@ -641,20 +652,7 @@ void handleButtons() {
         case BTN_LOW_BL: handleAux(0,true); break;
         case BTN_LOW_BR: handleAux(1,true); break;
         case BTN_META:
-          // All Notes Off, reset transpose/bend/sustain/drone, and recalibrate touch pads!
-          if (currentNote >= 0) {
-            sendUsbNoteOff(currentNote);
-            currentNote = -1;
-          }
-          if (droneActive && droneNote >= 0) {
-            sendUsbNoteOff(droneNote);
-            droneActive = false;
-            droneNote = -1;
-          }
-          sendUsbCC(2, 0);
-          sendUsbPitchBend(0);
-          sendUsbCC(64, 0);
-          sendUsbCC(1, 0);
+          midiPanic();
           transpose = 0;
           calibrateTouchPads();
           recordedButtonPress(i); // Show reset after the blocking calibration.
