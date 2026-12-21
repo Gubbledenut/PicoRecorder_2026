@@ -1,5 +1,5 @@
 /*
- * Picocorder USB + Bluetooth (BLE) MIDI (v11 - Breath input protection, button monitor, OpenPipe configuration, Fast scan, Baroque fingerings with bell override and transition filtering)
+ * Picocorder USB + Bluetooth (BLE) MIDI (v13 - Breath input protection, button monitor, OpenPipe configuration, Fast scan, Baroque fingerings with bell override and transition filtering)
  * Raspberry Pi Pico W / Pico 2 W Port of KOOP Instruments Teensycorder
  *
  * Original Teensycorder © 2020 Michael Koopman, KOOP Instruments
@@ -90,7 +90,7 @@
 // ============================================================================
 // CUSTOM AUXILIARY BUTTON CONFIGURATION (GP12 & GP13)
 // ============================================================================
-// Available Action Modes (set AUX1_MODE and AUX2_MODE below):
+// SW5 to SW8 are programmable on channel 1. Modes 9 and 10 are momentary CC and MIDI Panic.
 //   0 = AUX_DISABLED        (Button does nothing)
 //   1 = AUX_PITCH_BEND_UP   (Momentary Pitch Bend Up while held; returns to 0 on release)
 //   2 = AUX_PITCH_BEND_DOWN (Momentary Pitch Bend Down while held; returns to 0 on release)
@@ -157,7 +157,7 @@ const int buttonPins[9] = {
 bool lastButtonState[9] = {HIGH, HIGH, HIGH, HIGH, HIGH, HIGH, HIGH, HIGH, HIGH};
 
 // --- MIDI & Instrument State ---
-uint8_t midiChannel = 1;  // 1..16 (converted to 0-based Channel(ch - 1) when sending)
+constexpr uint8_t midiChannel = 1;
 int baseNote        = 60; // C4 (Tenor/Soprano transposition via octave buttons)
 int transpose       = 0;
 int currentNote     = -1;
@@ -391,10 +391,17 @@ void calibrateTouchPads() {
 
 int lastPressure = 0;
 int unpack14(const uint8_t *p) { return p[0] + 128*p[1]; }
-bool validConfig(const uint8_t *p) {
+// PC12 adds two actions and four controller numbers after the PC11 mode.
+uint8_t panicHeld = 0;
+constexpr uint8_t AUX_CC = 9;
+uint8_t auxExtra[6] = {0,0,16,17,18,19};
+bool validExtra(const uint8_t *p) {
+  return p[0]<=10 && p[1]<=10 && p[2]<120 && p[3]<120 && p[4]<120 && p[5]<120;
+}
+bool validConfig(const uint8_t *p, bool extended) {
   return p[0]<=1 && p[1]>=3 && p[1]<=40 && unpack14(p+2)>=1 &&
     unpack14(p+2)<unpack14(p+4) && unpack14(p+4)<=4095 &&
-    p[6]<=30 && p[7]>=p[6]+4 && p[7]<=120 && p[8]<=8 && p[9]<=8;
+    p[6]<=30 && p[7]>=p[6]+4 && p[7]<=120 && p[8]<=(extended?10:8) && p[9]<=(extended?10:8);
 }
 void applyConfig(const uint8_t *p) {
   profile=p[0]; touchLevel=p[1]; BREATH_THRESHOLD=unpack14(p+2);
@@ -428,20 +435,23 @@ struct RecorderCallbacks : MIDI_Callbacks {
     if (cmd==1 && msg.length==10 && (d[8]==3 || d[8]==5 || d[8]==6)) {
       // Read only.
     } else if ((cmd==32 || cmd==33) && d[8]=='P' && d[9]=='C' &&
-               ((msg.length==22 && d[10]==9) || (msg.length==23 && d[10]==11))) {
-      if (!validConfig(d+11) || (d[10]==11 && d[21]>1)) result=1;
-      else if (isBlowing || droneActive || portamentoOn || !digitalRead(BTN_LOW_BL) || !digitalRead(BTN_LOW_BR)) result=2;
+               ((msg.length==22 && d[10]==9) || (msg.length==23 && d[10]==11) || (msg.length==29 && d[10]==12))) {
+      if (!validConfig(d+11,d[10]==12) || (d[10]>=11 && d[21]>1) || (d[10]==12 && !validExtra(d+22))) result=1;
+      else if (panicHeld || isBlowing || droneActive || portamentoOn || !digitalRead(BTN_LOW_TL) || !digitalRead(BTN_LOW_TR) || !digitalRead(BTN_LOW_BL) || !digitalRead(BTN_LOW_BR)) result=2;
       else {
         // Legacy PC9 writes leave the current mode alone.
-        if (d[10]==11 && touchOnly != (d[21]!=0)) {
+        if (d[10]>=11 && touchOnly != (d[21]!=0)) {
           touchOnly = d[21]!=0;
           breathArmed = false;
           restSamples = 0;
         }
         applyConfig(d+11);
+        if (d[10]==12) memcpy(auxExtra,d+22,6);
         if (cmd==33) {
-          uint8_t storage[12]={'P',uint8_t(touchOnly ? 11 : 9)};
+          uint8_t storage[19]={'P',12};
           memcpy(storage+2,d+11,10);
+          storage[12]=touchOnly;
+          memcpy(storage+13,auxExtra,6);
           EEPROM.put(0,storage);
           if (!EEPROM.commit()) result=3;
         }
@@ -466,16 +476,22 @@ struct RecorderCallbacks : MIDI_Callbacks {
         uint8_t(portamentoOn | (droneActive << 1) | 4 | (touchOnly ? 8 : 0)), 0xf7};
       if (&port==&midi_usb) midi_usb.sendSysEx(state);
       else midi_ble.sendSysEx(state);
+      const uint8_t extra[]={0xf0,0x7d,0x4f,0x50,0x26,1,99,reply[7],'P','C',12,
+        auxExtra[0],auxExtra[1],auxExtra[2],auxExtra[3],auxExtra[4],auxExtra[5],0xf7};
+      if (&port==&midi_usb) midi_usb.sendSysEx(extra);
+      else midi_ble.sendSysEx(extra);
     }
   }
 } recorderCallbacks;
 
 void setup() {
   EEPROM.begin(64);
-  uint8_t saved[12];
+  uint8_t saved[19]={};
   EEPROM.get(0, saved);
-  if (saved[0]=='P' && (saved[1]==9 || saved[1]==11) && validConfig(saved+2)) {
-    touchOnly = saved[1]==11;
+  if (saved[0]=='P' && (saved[1]==9 || saved[1]==11 ||
+      (saved[1]==12 && saved[12]<=1 && validExtra(saved+13))) && validConfig(saved+2,saved[1]==12)) {
+    touchOnly = saved[1]==12 ? saved[12]!=0 : saved[1]==11;
+    if (saved[1]==12) memcpy(auxExtra,saved+13,6);
     applyConfig(saved+2);
   }
   midi_usb.setCallbacks(recorderCallbacks);
@@ -593,6 +609,39 @@ void triggerAuxAction(int mode, bool pressed) {
   }
 }
 
+constexpr uint8_t AUX_PANIC = 10;
+bool panicMuted = false;
+
+void midiPanic() {
+  panicMuted = true;
+  if (currentNote>=0) sendDualNoteOff(currentNote);
+  if (droneActive && droneNote>=0) sendDualNoteOff(droneNote);
+  currentNote = droneNote = -1;
+  isBlowing = droneActive = portamentoOn = false;
+  sendDualCC(120,0); // All Sound Off
+  sendDualCC(64,0);
+  sendDualCC(65,0);
+  sendDualCC(123,0); // All Notes Off
+  sendDualCC(121,0); // Reset All Controllers
+  sendDualPitchBend(0);
+  sendDualCC(1,0);
+  sendDualCC(2,0);
+}
+
+void handleAux(uint8_t index, bool pressed) {
+  const int mode = index==0 ? AUX1_MODE : index==1 ? AUX2_MODE : auxExtra[index-2];
+  if (mode==AUX_PANIC) {
+    if (pressed) {
+      panicHeld |= 1u << index;
+      midiPanic();
+    } else panicHeld &= ~(1u << index);
+    return;
+  }
+  if (panicHeld && pressed) return;
+  if (mode==AUX_CC) sendDualCC(auxExtra[index+2], pressed ? 127 : 0);
+  else triggerAuxAction(mode,pressed);
+}
+
 void handleButtons() {
   for (int i = 0; i < 9; i++) {
     bool reading = digitalRead(buttonPins[i]);
@@ -607,10 +656,10 @@ void handleButtons() {
           case BTN_UP_TR:  transpose -= 12; break; // Octave Down
           case BTN_UP_BL:  transpose += 1;  break; // Semitone Up
           case BTN_UP_BR:  transpose -= 1;  break; // Semitone Down
-          case BTN_LOW_TL: midiChannel = (midiChannel % 16) + 1; break;
-          case BTN_LOW_TR: midiChannel = (midiChannel == 1) ? 16 : midiChannel - 1; break;
-          case BTN_LOW_BL: triggerAuxAction(AUX1_MODE, true); break;
-          case BTN_LOW_BR: triggerAuxAction(AUX2_MODE, true); break;
+          case BTN_LOW_TL: handleAux(2,true); break;
+          case BTN_LOW_TR: handleAux(3,true); break;
+          case BTN_LOW_BL: handleAux(0,true); break;
+          case BTN_LOW_BR: handleAux(1,true); break;
           case BTN_META:
             // All Notes Off, reset transpose/bend/sustain/drone, and recalibrate touch pads!
             if (currentNote >= 0) {
@@ -635,11 +684,7 @@ void handleButtons() {
     }
     // Detect release (LOW -> HIGH) for momentary Aux actions
     else if (reading == HIGH && lastButtonState[i] == LOW) {
-      if (buttonPins[i] == BTN_LOW_BL) {
-        triggerAuxAction(AUX1_MODE, false);
-      } else if (buttonPins[i] == BTN_LOW_BR) {
-        triggerAuxAction(AUX2_MODE, false);
-      }
+      if (i>=4 && i<=7) handleAux((i-2)%4,false);
     }
 
     lastButtonState[i] = reading;
@@ -693,7 +738,12 @@ void loop() {
     Serial.println();
   }
 
-  if (touchOnly ? touched != 0 : breathGate(pressure)) {
+  const bool gateOpen = touchOnly ? touched != 0 : breathGate(pressure);
+  if (panicMuted) {
+    if (!panicHeld && !gateOpen) panicMuted = false;
+    return;
+  }
+  if (gateOpen) {
     // Map divided MPX5010GP reading to MIDI CC2 (Breath) & Note Velocity
     int constrainedPressure = constrain(pressure, BREATH_THRESHOLD, BREATH_MAX);
     int breathCC = touchOnly ? 100 : map(constrainedPressure, BREATH_THRESHOLD, BREATH_MAX, 1, 127);
