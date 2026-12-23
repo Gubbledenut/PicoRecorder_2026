@@ -1,5 +1,5 @@
 /*
- * PicoRecorder Audio v13 | Seeed XIAO nRF52840 Plus | USB MIDI + BLE MIDI + Traverso
+ * PicoRecorder Audio v14 | Seeed XIAO nRF52840 Plus | USB MIDI + BLE MIDI + Traverso
  * Adapted from Picocorder v11. OpenPipe PC9 settings, PC10 monitor and PC11 play mode.
  * Original Teensycorder © 2020 Michael Koopman, KOOP Instruments
  * https://www.koopinstruments.com/instrument-projects/teensycorder
@@ -102,7 +102,7 @@ int readIndex = 0;
 long breathTotal = 0;
 
 // Set false for the original 3x3 wiring in the PDF. See README for both layouts.
-constexpr char firmwareVersion[] = "XIAO nRF52840 Plus recorder v13";
+constexpr char firmwareVersion[] = "XIAO nRF52840 Plus recorder v14";
 constexpr bool separateReset = true;
 // Row-major switch IDs also define the bit order in the OpenPipe monitor.
 enum ButtonId {
@@ -257,6 +257,51 @@ const Fingering teensyTable[] = {
   {0x025, 31},
 };
 
+// Single Hole Recorder, adapted from Michael Koopman's Teensycorder.
+// Holes 6 and 7 each accept either pad or both. Thumb pads remain independent.
+// Hole 5 distinguishes G#5 (open) from B5 (closed).
+struct SingleFingering { uint16_t closed, either; int8_t semitone; };
+const SingleFingering singleTable[] = {
+  {0xFFF, 0x000, -1}, // B3
+  {0x7FF, 0x000,  0}, // C4
+  {0x9FF, 0x000,  1}, // C#4
+  {0x1FF, 0x000,  2}, // D4
+  {0x87F, 0x000,  3}, // D#4
+  {0x07F, 0x000,  4}, // E4
+  {0x7BF, 0x000,  5}, // F4
+  {0x1DF, 0x600,  6}, // F#4
+  {0x01F, 0x000,  7}, // G4
+  {0x06F, 0x180,  8}, // G#4
+  {0x00F, 0x000,  9}, // A4
+  {0x1D7, 0x000, 10}, // A#4
+  {0x017, 0x060, 10}, // A#4
+  {0x01B, 0x000, 11}, // B4
+  {0x007, 0x000, 11}, // B4
+  {0x00B, 0x000, 12}, // C5
+  {0x003, 0x000, 13}, // C#5
+  {0x00C, 0x000, 13}, // C#5
+  {0x7FC, 0x000, 14}, // D5
+  {0x008, 0x000, 14}, // D5
+  {0x1F8, 0x004, 15}, // D#5
+  {0x07D, 0x000, 16}, // E5
+  {0x1BD, 0x600, 17}, // F5
+  {0x05D, 0x780, 18}, // F#5
+  {0x01D, 0x000, 19}, // G5
+  {0x02D, 0x000, 20}, // G#5
+  {0x00D, 0x000, 21}, // A5
+  {0x1CD, 0x000, 22}, // A#5
+  {0x06D, 0x000, 23}, // B5
+  {0x065, 0x000, 24}, // C6
+  {0x9B5, 0x000, 25}, // C#6
+  {0x1B5, 0x000, 26}, // D6
+  {0x019, 0x1C0, 27}, // D#6
+  {0x9D9, 0x000, 28}, // E6
+  {0x86D, 0x000, 29}, // F6
+  {0x875, 0x000, 29}, // F6
+  {0x075, 0x000, 30}, // F#6
+  {0x025, 0x000, 31}, // G6
+};
+
 const int NUM_FINGERINGS = sizeof(fingeringTable) / sizeof(fingeringTable[0]);
 
 // --- USB MIDI helpers ---
@@ -401,7 +446,7 @@ bool validExtra(const uint8_t *p) {
   return p[0]<=10 && p[1]<=10 && p[2]<120 && p[3]<120 && p[4]<120 && p[5]<120;
 }
 bool validConfig(const uint8_t *p, bool extended) {
-  return p[0]<=1 && p[1]>=3 && p[1]<=40 && unpack14(p+2)>=1 &&
+  return p[0]<=2 && p[1]>=3 && p[1]<=40 && unpack14(p+2)>=1 &&
     unpack14(p+2)<unpack14(p+4) && unpack14(p+4)<=3739 &&
     p[6]<=30 && p[7]>=p[6]+4 && p[7]<=120 && p[8]<=(extended?10:8) && p[9]<=(extended?10:8);
 }
@@ -553,6 +598,14 @@ int getSmoothedPressure() {
 
 int lookupNote(uint16_t touchedMask) {
   touchedMask &= 0x0FFF;
+  if (profile == 2) {
+    if (touchedMask & F6_BOTH) touchedMask |= F6_BOTH;
+    if (touchedMask & F7_BOTH) touchedMask |= F7_BOTH;
+    for (const auto &entry : singleTable)
+      if ((touchedMask & ~entry.either) == entry.closed)
+        return baseNote + transpose + entry.semitone;
+    return -1;
+  }
   if (profile == 1) {
     for (const auto &entry : teensyTable)
       if (entry.mask == touchedMask) return baseNote + transpose + entry.semitone;

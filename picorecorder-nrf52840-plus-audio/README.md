@@ -1,4 +1,4 @@
-# PicoRecorder Audio v13 • XIAO nRF52840 Plus
+# PicoRecorder Audio v14 • XIAO nRF52840 Plus
 
 A standalone MIDI Baroque recorder derived from Picocorder V11. The two fingering tables, pressure gate and nine controls are from the recorder. No chanter firmware, sample player board, keypad expander, SD card or computer is needed for local sound.
 
@@ -77,6 +77,14 @@ Traverso (ca. 1740) recordings by Itai Weissman, [Dgtal Revival](https://www.dgt
 
 In the configurator, expand **Fingering profile and recorder settings**. Choose **Breath** for pressure-controlled playing (default) or **Touch** for a fixed velocity and CC2 of 100 without blowing. Release all pads to stop in Touch mode. Release the pads, stop blowing and turn off drone and portamento before changing settings. **Apply** lasts until restart. **Save as startup** stores the mode with the other settings.
 
+
+## Single Hole Recorder in v14
+
+Use OpenPipe Configurator 26.2.31 or later. In **Fingering profile and recorder settings**, select **Single Hole Recorder**. Choose **Apply** to try it or **Save as startup** to retain it after power off.
+
+For hole 6, either ELE7 or ELE8 or both count as closed. Hole 7 works the same way with ELE9 and ELE10. Thumb pads stay independent. The chart uses ● for closed, ○ for open and ⊖ for either. Leave hole 5 open for G♯5 and cover it for B5 with the other pads unchanged.
+
+The 38 fingerings cover B3 through G6. The two previous profiles and their saved IDs are unchanged. Compile the current sketch for your board. Earlier prebuilt files do not contain this profile.
 
 ## Programmable switches in v13
 
