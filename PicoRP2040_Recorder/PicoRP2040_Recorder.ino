@@ -550,6 +550,9 @@ int lookupNote(uint16_t touchedMask) {
         return baseNote + transpose + entry.semitone;
     return -1;
   }
+  // G#4 accepts either half of hole 6, open or closed, in Original and V8.
+  if (profile == 1 && (touchedMask & ~F6_BOTH) == 0x06F) touchedMask = 0x0EF;
+  if (profile == 0 && (touchedMask & ~(F6_BOTH | BELL)) == (THUMB_BOTH | F1 | F2 | F4 | F5)) touchedMask = THUMB_BOTH | F1 | F2 | F4 | F5 | F6L;
   if (profile == 1) {
     for (const auto &entry : teensyTable)
       if (entry.mask == touchedMask) return baseNote + transpose + entry.semitone;
