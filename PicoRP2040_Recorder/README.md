@@ -1,8 +1,8 @@
-# XIAORecorder v14
+# PicoRP2040_Recorder v14.1
 
 USB MIDI for the **standard Seeed Studio XIAO RP2040**. This separate port of Picocorder V11 keeps the Teensycorder and V8 fingering tables, breath CC2, pressure fault protection, flash settings and OpenPipe button monitor. It has no Bluetooth or onboard sample playback.
 
-[Wiring, parts and first power-up](XIAORecorder-wiring.pdf) · [Arduino sketch](xiaorecorder-v11.ino)
+[Wiring, parts and first power-up](XIAORecorder-wiring.pdf) · [Arduino sketch](PicoRP2040_Recorder.ino)
 
 ## Arduino IDE
 
@@ -14,18 +14,18 @@ USB MIDI for the **standard Seeed Studio XIAO RP2040**. This separate port of Pi
 
 ## Default wiring • two four-button banks and a separate reset
 
-Sheet 2 of the wiring PDF shows the default `separateReset = true` layout.
+The [Wiring.h](Wiring.h) tab lists the connections. Sheet 2 of the wiring PDF shows the default `separateReset = true` layout.
 
 | Bank | Row (striped diode ends) | D6 column | D7 column |
 | --- | --- | --- | --- |
 | Left | D1 | SW1 octave up | SW2 octave down |
 | Left | D2 | SW3 semitone up | SW4 semitone down |
 | Right | D3 | SW5 programmable | SW6 programmable |
-| Right | D8 | SW7 Aux 1 | SW8 Aux 2 |
+| Right | D8 | SW7 programmable (Aux 1) | SW8 programmable (Aux 2) |
 
 Each bank uses two row wires and the same two column lines. Wire each of SW1–SW8 from column → normally open switch → diode → row, with the stripe towards the row. Fit eight BAT85S or 1N4148 diodes. Keep these switches isolated from ground.
 
-Connect **SW9 directly between D10 and GND**, normally open, without a diode. The internal pull-up is enabled. This triggers the existing software reset and touch recalibration. Leave the board RST pad alone. Release the touch pads during recalibration.
+Connect **SW9 directly between D10 and GND**, normally open, without a diode. The internal pull-up is enabled. This sends MIDI Panic, resets pitch and recalibrates touch. Leave the board RST pad alone. Release the touch pads during recalibration.
 
 ## Legacy 3×3 switch wiring
 
@@ -38,7 +38,7 @@ Use nine independent normally open switches. For each key connect **column → s
 | --- | --- | --- | --- |
 | D1 / GP27 | SW1 octave up | SW2 octave down | SW3 semitone up |
 | D2 / GP28 | SW4 semitone down | SW5 programmable | SW6 programmable |
-| D3 / GP29 | SW7 Aux 1 | SW8 Aux 2 | SW9 reset |
+| D3 / GP29 | SW7 programmable (Aux 1) | SW8 programmable (Aux 2) | SW9 reset |
 
 D9 and D10 are spare. The software scans one low row at a time with 12 ms per-key debounce. Test the nine keys individually before testing chords. MIDI output uses channel 1.
 
@@ -48,12 +48,12 @@ Based on [Teensycorder](https://www.koopinstruments.com/instrument-projects/teen
 
 ## Play mode
 
-In the configurator, expand **Fingering profile and recorder settings**. Choose **Breath** for pressure-controlled playing (default) or **Touch** for a fixed velocity and CC2 of 100 without blowing. Release all pads to stop in Touch mode. Release the pads, stop blowing and turn off drone and portamento before changing settings. **Apply** lasts until restart. **Save as startup** stores the mode with the other settings.
+In Configurator 26.2.34, use the play mode selector under **Connection**. Choose **Breath** for pressure-controlled playing (default) or **Touch** for a fixed velocity and CC2 of 100 without blowing. Release all pads to stop in Touch mode. Release the pads, stop blowing and turn off drone and portamento before changing settings. **Apply** lasts until restart. **Set as default** stores the mode with the other applied settings.
 
 
 ## Single Hole Recorder in v14
 
-Use OpenPipe Configurator 26.2.31 or later. In **Fingering profile and recorder settings**, select **Single Hole Recorder**. Choose **Apply** to try it or **Save as startup** to retain it after power off.
+Use OpenPipe Configurator 26.2.34 or later. In **Fingering Setup**, select **Single Hole Recorder**. Choose **Apply** to try it or **Set as default** to retain it after power off.
 
 For hole 6, either ELE7 or ELE8 or both count as closed. Hole 7 works the same way with ELE9 and ELE10. Thumb pads stay independent. The chart uses ● for closed, ○ for open and ⊖ for either. Leave hole 5 open for G♯5 and cover it for B5 with the other pads unchanged.
 
@@ -61,7 +61,7 @@ The 38 fingerings cover B3 through G6. The two previous profiles and their saved
 
 ## Programmable switches in v13
 
-SW1 and SW2 shift octave up and down. SW3 and SW4 shift semitones up and down. SW9 sends MIDI Panic, restores the C4 reference and recalibrates the touch pads. Leave the pads untouched for about 1.5 seconds. Saved settings are preserved. The wiring stays the same even where earlier diagrams show channel buttons.
+SW1 and SW2 shift octave up and down. SW3 and SW4 shift semitones up and down. SW9 sends MIDI Panic, restores the C4 reference and recalibrates the touch pads. Leave the pads untouched for about 1.5 seconds. Saved settings are preserved.
 
 Choose actions for SW5 to SW8 in the recorder settings. SW5 and SW6 start disabled. SW7 and SW8 retain the existing Aux 1 and Aux 2 assignments. MIDI CC sends 127 on press and 0 on release. Choose a controller from 0 to 119 and avoid CC2, which carries breath. MIDI Panic stops notes and resets controllers on channel 1. Release the panic button and stop blowing or lift all fingers in touch mode before playing again.
 

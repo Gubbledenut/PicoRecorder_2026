@@ -1,5 +1,5 @@
 /*
- * PicoRecorder Audio v14.1 | Seeed XIAO nRF52840 Plus | USB MIDI + BLE MIDI + Traverso
+ * PicoRP2040_Recorder v14.1 | Seeed Studio XIAO RP2040 | USB MIDI only
  * Adapted from Picocorder v11. OpenPipe PC9 settings, PC10 monitor and PC11 play mode.
  * Original Teensycorder © 2020 Michael Koopman, KOOP Instruments
  * https://www.koopinstruments.com/instrument-projects/teensycorder
@@ -8,47 +8,21 @@
  * See LICENSE for terms and disclaimer of warranty.
  *
 
- * Seeed nRF52 Boards 1.1.13, S140 7.3.0. See README.md for libraries.
- * D0 breath via 10k / 15k divider. D4/D5 I2C for MPR121 and TLV320DAC3100.
- * D9 DAC reset, D11 data, D12 BCLK, D13 word select.
- * Default rows D1/D2 (left), D3/D8 (right). Shared columns D6/D7.
- * Reset/recalibrate: normally open switch from D10 to GND, no diode.
- * Each column -> NO switch -> diode anode -> striped cathode -> row.
- * Never connect a matrix switch to a common ground.
- *
- *    MPR121 ELECTRODE CHANNELS -> BRASS TOUCH FASTENERS (Top-to-Bottom Order)
- *    ------------------------------------------------------------------------
- *    ELE0  --->  Thumb Left (Rear Thumb - Left/Half-Hole)
- *    ELE1  --->  Thumb Right (Rear Thumb - Right/Main Hole)
- *    ELE2  --->  Finger 1 (Left Index)
- *    ELE3  --->  Finger 2 (Left Middle)
- *    ELE4  --->  Finger 3 (Left Ring)
- *    ELE5  --->  Finger 4 (Right Index)
- *    ELE6  --->  Finger 5 (Right Middle)
- *    ELE7  --->  Finger 6 Left (Right Ring - Left Hole)
- *    ELE8  --->  Finger 6 Right (Right Ring - Right Hole)
- *    ELE9  --->  Finger 7 Left (Right Pinky - Left Hole)
- *    ELE10 --->  Finger 7 Right (Right Pinky - Right Hole)
- *    ELE11 --->  Finger 8 Bell (Bell Hole Key)
- *
+ * Earle Philhower Arduino-Pico core 6.5.0, Seeed XIAO RP2040, Adafruit TinyUSB.
+ * Libraries: Adafruit TinyUSB, Adafruit MPR121, Adafruit BusIO.
+ * Open Wiring.h in the Arduino tab list for wiring and switch assignments.
  */
-#include <Arduino.h>
-#if !defined(ARDUINO_Seeed_XIAO_nRF52840_Plus)
-#error "Select Seeed XIAO nRF52840 Plus in Seeed nRF52 Boards."
+#if !defined(ARDUINO_SEEED_XIAO_RP2040)
+#error "Select Seeed XIAO RP2040 in the Earle Philhower RP2040 core."
 #endif
+#if !defined(USE_TINYUSB)
+#error "Select Adafruit TinyUSB under Tools > USB Stack."
+#endif
+
 #include <Wire.h>
+#include <EEPROM.h>
 #include <Adafruit_MPR121.h>
 #include <Adafruit_TinyUSB.h>
-#include <Adafruit_LittleFS.h>
-#include <InternalFileSystem.h>
-#include "BleMidi.h"
-#include "RecorderAudio.h"
-
-// Set true only for a speaker connected across SPK+ and SPK- with 5 V VIN.
-constexpr bool SPEAKER_OUTPUT = false;
-constexpr int DAC_LEVEL_DB = -24; // Start quietly. Valid range here is -60 to -6 dB.
-static_assert(DAC_LEVEL_DB >= -60 && DAC_LEVEL_DB <= -6, "Check DAC level");
-
 // ============================================================================
 // CUSTOM AUXILIARY BUTTON CONFIGURATION (SW7 & SW8)
 // ============================================================================
@@ -84,25 +58,23 @@ const int MOD_WHEEL_AMOUNT  = 90;   // Range: 0 to 127 (CC 1 vibrato depth when 
 
 // --- USB MIDI ---
 Adafruit_USBD_MIDI usbMidi;
-bool usbMidiReady = false;
-bool padsReady = false;
 
 // --- MPR121 Software Self-Calibrating Touch Setup ---
 Adafruit_MPR121 cap = Adafruit_MPR121();
-#define I2C_SDA_PIN D4
-#define I2C_SCL_PIN D5
+#define I2C_SDA_PIN 6
+#define I2C_SCL_PIN 7
 
 // --- Pressure Sensor Setup (MPX5010GP via 10k/15k Divider) ---
-#define PRESSURE_PIN A0
-int BREATH_THRESHOLD = 193; // ~0.17V after divider (just above ~137 zero-breath baseline)
-int BREATH_MAX       = 963;// ~0.85V after divider (~2.6 kPa strong blow; adjust to taste)
+#define PRESSURE_PIN 26           // GP26 = ADC0
+int BREATH_THRESHOLD = 210; // ~0.17V after divider (just above ~149 zero-breath baseline)
+int BREATH_MAX       = 1050;// ~0.85V after divider (~2.6 kPa strong blow; adjust to taste)
 const int SMOOTH_SAMPLES   = 3;
 int breathReadings[SMOOTH_SAMPLES];
 int readIndex = 0;
 long breathTotal = 0;
 
-// Set false for the original 3x3 wiring in the PDF. See README for both layouts.
-constexpr char firmwareVersion[] = "XIAO nRF52840 Plus recorder v14.1";
+// Set separateReset to false for legacy 3x3 wiring. See Wiring.h.
+constexpr char firmwareVersion[] = "XIAO RP2040 recorder v14.1";
 constexpr bool separateReset = true;
 // Row-major switch IDs also define the bit order in the OpenPipe monitor.
 enum ButtonId {
@@ -308,21 +280,18 @@ const int NUM_FINGERINGS = sizeof(fingeringTable) / sizeof(fingeringTable[0]);
 void sendMessage(uint8_t type, uint8_t a, uint8_t b) {
   const uint8_t status = type | (midiChannel - 1);
   uint8_t packet[4] = {uint8_t(type >> 4), status, a, b};
-  if (usbMidiReady && TinyUSBDevice.mounted()) usbMidi.writePacket(packet);
-  if (bleMidiSubscribed()) sendBleMidi(status,a,b);
+  if (TinyUSBDevice.mounted()) usbMidi.writePacket(packet);
 }
-void sendRecorderNoteOn(uint8_t n,uint8_t v) { sendMessage(0x90,n,v); }
-void sendRecorderNoteOff(uint8_t n) { sendMessage(0x80,n,0); }
-void sendRecorderCC(uint8_t cc,uint8_t v) { sendMessage(0xb0,cc,v); }
-void sendRecorderProgramChange(uint8_t p) { sendMessage(0xc0,p,0); }
-void sendRecorderPitchBend(int offset) {
+void sendUsbNoteOn(uint8_t n,uint8_t v) { sendMessage(0x90,n,v); }
+void sendUsbNoteOff(uint8_t n) { sendMessage(0x80,n,0); }
+void sendUsbCC(uint8_t cc,uint8_t v) { sendMessage(0xb0,cc,v); }
+void sendUsbProgramChange(uint8_t p) { sendMessage(0xc0,p,0); }
+void sendUsbPitchBend(int offset) {
   int v=constrain(8192+offset,0,16383);
   sendMessage(0xe0,v&127,v>>7);
 }
 
-void replyFrame(bool ble,const uint8_t *d,size_t n) {
-  if (ble) { sendBleMidiSysEx(d,n); return; }
-  if (!usbMidiReady) return;
+void replyFrame(const uint8_t *d,size_t n) {
   while (n) {
     uint8_t packet[4]={uint8_t(n>3 ? 4 : 4+n),0,0,0};
     size_t count=n>3 ? 3 : n;
@@ -331,36 +300,6 @@ void replyFrame(bool ble,const uint8_t *d,size_t n) {
     d+=count;
     n-=count;
   }
-}
-
-// Separate settings record. Never format a nonblank filesystem on mount failure.
-bool storageReady=false;
-using namespace Adafruit_LittleFS_Namespace;
-bool mountStorage() {
-  if (InternalFS.Adafruit_LittleFS::begin()) return true;
-  // Seeed nRF52 1.1.13 S140 internal LittleFS region.
-  auto flash=reinterpret_cast<const volatile uint32_t *>(0xED000);
-  for(size_t i=0;i<7*4096/4;i++) if(flash[i]!=UINT32_MAX) return false;
-  return InternalFS.format() && InternalFS.Adafruit_LittleFS::begin();
-}
-bool readRecord(const char *path,uint8_t *bytes) {
-  if(!storageReady) return false;
-  File f(InternalFS);
-  if(!f.open(path,FILE_O_READ)) return false;
-  const size_t n=f.size();
-  bool ok=(n==12 || n==19) && f.read(bytes,n)==n && (bytes[1]==12 ? n==19 : n==12);
-  f.close();
-  return ok;
-}
-bool saveRecord(const uint8_t *data) {
-  if(!storageReady) return false;
-  File f(InternalFS);
-  if(!f.open("/rec.tmp",FILE_O_WRITE)) return false;
-  bool ok=f.truncate(0) && f.seek(0) && f.write(data,19)==19;
-  f.flush(); f.close();
-  uint8_t check[19]={};
-  return ok && readRecord("/rec.tmp",check) && !memcmp(data,check,19)
-    && InternalFS.rename("/rec.tmp","/rec.bin");
 }
 
 // Keep hands clear while the MPR121 establishes its baseline.
@@ -404,7 +343,7 @@ uint16_t readPads() {
 bool breathArmed = false;
 int restSamples = 0;
 bool breathGate(int pressure) {
-  if (pressure >= 3740 || pressure <= 0) {
+  if (pressure >= 4090 || pressure <= 0) {
     breathArmed = false;
     restSamples = 0;
     return false;
@@ -420,10 +359,10 @@ bool breathGate(int pressure) {
 void calibrateTouchPads() {
   breathArmed = false;
   restSamples = 0;
-  padsReady = false;
-  activePads = 0;
-  isBlowing = false;
-  if (!cap.begin(0x5A, &Wire, 5, 3)) return;
+  while (!cap.begin(0x5A, &Wire, 5, 3)) {
+    if (Serial) Serial.println("MPR121 missing at 0x5A. Check D4 SDA and D5 SCL.");
+    delay(1000);
+  }
   Wire.setClock(400000);
   delay(1200);
   int sums[12] = {};
@@ -433,7 +372,8 @@ void calibrateTouchPads() {
   }
   for (int i = 0; i < 12; ++i)
     rest[i] = (sums[i] + (sums[i] < 0 ? -16 : 16)) / 32;
-  padsReady = true;
+  activePads = 0;
+  isBlowing = false;
 }
 
 int lastPressure = 0;
@@ -447,7 +387,7 @@ bool validExtra(const uint8_t *p) {
 }
 bool validConfig(const uint8_t *p, bool extended) {
   return p[0]<=2 && p[1]>=3 && p[1]<=40 && unpack14(p+2)>=1 &&
-    unpack14(p+2)<unpack14(p+4) && unpack14(p+4)<=3739 &&
+    unpack14(p+2)<unpack14(p+4) && unpack14(p+4)<=4095 &&
     p[6]<=30 && p[7]>=p[6]+4 && p[7]<=120 && p[8]<=(extended?10:8) && p[9]<=(extended?10:8);
 }
 void applyConfig(const uint8_t *p) {
@@ -473,68 +413,69 @@ uint16_t visibleButtons() {
   return recentButtons;
 }
 
-void processFrame(const uint8_t *d, size_t length, bool ble) {
-    const uint8_t header[]={0xf0,0x7d,0x4f,0x50,0x26,1};
-    if (length<10 || memcmp(d,header,6) || d[length-1]!=0xf7) return;
-    uint8_t cmd=d[6], result=0;
-    // GET 7 returns only the firmware version. PC9 settings stay unchanged.
-    if (cmd==1 && length==10 && d[8]==7) {
-      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,14,1,0xf7};
-      replyFrame(ble,info,sizeof(info));
-      return;
-    }
-    if (cmd==1 && length==10 && (d[8]==3 || d[8]==5 || d[8]==6)) {
-      // Read only.
-    } else if ((cmd==32 || cmd==33) && d[8]=='P' && d[9]=='C' &&
-               ((length==22 && d[10]==9) || (length==23 && d[10]==11) || (length==29 && d[10]==12))) {
-      if (!validConfig(d+11,d[10]==12) || (d[10]>=11 && d[21]>1) || (d[10]==12 && !validExtra(d+22))) result=1;
-      else if (panicHeld || isBlowing || droneActive || portamentoOn || !lastButtonState[BTN_LOW_TL] || !lastButtonState[BTN_LOW_TR] || !lastButtonState[BTN_LOW_BL] || !lastButtonState[BTN_LOW_BR] || (scanButtons() & 0xF0)) result=2;
-      else {
-        // Legacy PC9 writes leave the current mode alone.
-        if (d[10]>=11 && touchOnly != (d[21]!=0)) {
-          touchOnly = d[21]!=0;
-          breathArmed = false;
-          restSamples = 0;
-        }
-        applyConfig(d+11);
-        if (d[10]==12) memcpy(auxExtra,d+22,6);
-        if (cmd==33) {
-          uint8_t storage[19]={'P',12};
-          memcpy(storage+2,d+11,10);
-          storage[12]=touchOnly;
-          memcpy(storage+13,auxExtra,6);
-          if (!saveRecord(storage)) result=3;
-        }
+void processFrame(const uint8_t *d, size_t length) {
+  const uint8_t header[]={0xf0,0x7d,0x4f,0x50,0x26,1};
+  if (length<10 || memcmp(d,header,6) || d[length-1]!=0xf7) return;
+  uint8_t cmd=d[6], result=0;
+  // GET 7 returns only the firmware version. PC9 settings stay unchanged.
+  if (cmd==1 && length==10 && d[8]==7) {
+    const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,14,1,0xf7};
+    replyFrame(info,sizeof(info));
+    return;
+  }
+  if (cmd==1 && length==10 && (d[8]==3 || d[8]==5 || d[8]==6)) {
+    // Read only.
+  } else if ((cmd==32 || cmd==33) && d[8]=='P' && d[9]=='C' &&
+             ((length==22 && d[10]==9) || (length==23 && d[10]==11) || (length==29 && d[10]==12))) {
+    if (!validConfig(d+11,d[10]==12) || (d[10]>=11 && d[21]>1) || (d[10]==12 && !validExtra(d+22))) result=1;
+    else if (panicHeld || isBlowing || droneActive || portamentoOn || !lastButtonState[BTN_LOW_TL] || !lastButtonState[BTN_LOW_TR] || !lastButtonState[BTN_LOW_BL] || !lastButtonState[BTN_LOW_BR] || (scanButtons() & 0xF0)) result=2;
+    else {
+      // Legacy PC9 writes leave the current mode alone.
+      if (d[10]>=11 && touchOnly != (d[21]!=0)) {
+        touchOnly = d[21]!=0;
+        breathArmed = false;
+        restSamples = 0;
       }
-    } else return;
-    uint8_t reply[27]={0xf0,0x7d,0x4f,0x50,0x26,1,uint8_t(cmd|64),d[7],'P','C',9,result};
-    int values[]={profile,touchLevel,BREATH_THRESHOLD&127,BREATH_THRESHOLD>>7,
-      BREATH_MAX&127,BREATH_MAX>>7,settleMs,graceMs,AUX1_MODE,AUX2_MODE,
-      activePads&127,activePads>>7,lastPressure&127,lastPressure>>7};
-    for(int i=0;i<14;i++) reply[i+12]=values[i];
-    reply[26]=0xf7;
-    replyFrame(ble,reply,sizeof(reply));
+      applyConfig(d+11);
+      if (d[10]==12) memcpy(auxExtra,d+22,6);
+      if (cmd==33) {
+        uint8_t storage[19]={'P',12};
+        memcpy(storage+2,d+11,10);
+        storage[12]=touchOnly;
+        memcpy(storage+13,auxExtra,6);
+        EEPROM.put(0,storage);
+        if (!EEPROM.commit()) result=3;
+      }
+    }
+  } else return;
+  uint8_t reply[27]={0xf0,0x7d,0x4f,0x50,0x26,1,uint8_t(cmd|64),d[7],'P','C',9,result};
+  int values[]={profile,touchLevel,BREATH_THRESHOLD&127,BREATH_THRESHOLD>>7,
+    BREATH_MAX&127,BREATH_MAX>>7,settleMs,graceMs,AUX1_MODE,AUX2_MODE,
+    activePads&127,activePads>>7,lastPressure&127,lastPressure>>7};
+  for(int i=0;i<14;i++) reply[i+12]=values[i];
+  reply[26]=0xf7;
+  replyFrame(reply,sizeof(reply));
 
-    // Supplement only live polls. Legacy configurators ignore this separate frame.
-    if (cmd == 1 && d[8] == 6) {
-      const uint16_t buttons = visibleButtons();
-      const int offset = constrain(transpose, -8192, 8191) + 8192;
-      const uint8_t state[] = {0xf0,0x7d,0x4f,0x50,0x26,1,98,reply[7],'P','C',10,
-        uint8_t(buttons & 127), uint8_t(buttons >> 7),
-        uint8_t(offset & 127), uint8_t(offset >> 7), midiChannel, currentProgram,
-        uint8_t(portamentoOn | (droneActive << 1) | 4 | (touchOnly ? 8 : 0)), 0xf7};
-      replyFrame(ble,state,sizeof(state));
+  // Supplement only live polls. Legacy configurators ignore this separate frame.
+  if (cmd == 1 && d[8] == 6) {
+    const uint16_t buttons = visibleButtons();
+    const int offset = constrain(transpose, -8192, 8191) + 8192;
+    const uint8_t state[] = {0xf0,0x7d,0x4f,0x50,0x26,1,98,reply[7],'P','C',10,
+      uint8_t(buttons & 127), uint8_t(buttons >> 7),
+      uint8_t(offset & 127), uint8_t(offset >> 7), midiChannel, currentProgram,
+      uint8_t(portamentoOn | (droneActive << 1) | 4 | (touchOnly ? 8 : 0)), 0xf7};
+    replyFrame(state,sizeof(state));
       const uint8_t extra[]={0xf0,0x7d,0x4f,0x50,0x26,1,99,reply[7],'P','C',12,
         auxExtra[0],auxExtra[1],auxExtra[2],auxExtra[3],auxExtra[4],auxExtra[5],0xf7};
-      replyFrame(ble,extra,sizeof(extra));
-    }
+      replyFrame(extra,sizeof(extra));
   }
+}
 
 void serviceMidi() {
   static uint8_t buf[64];
   static size_t used=0;
   uint8_t packet[4];
-  for (int i=0;i<16 && usbMidiReady && usbMidi.readPacket(packet);i++) {
+  for (int i=0;i<16 && usbMidi.readPacket(packet);i++) {
     uint8_t cin=packet[0]&15;
     if (cin<4 || cin>7) continue;
     if (packet[1]==0xf0) used=0;
@@ -542,38 +483,22 @@ void serviceMidi() {
     if (used+n>sizeof(buf)) {used=0;continue;}
     memcpy(buf+used,packet+1,n);
     used+=n;
-    if(cin!=4){processFrame(buf,used,false);used=0;}
+    if(cin!=4){processFrame(buf,used);used=0;}
   }
-  uint8_t frame[64];
-  size_t len;
-  if (readBleMidiSysEx(frame,sizeof(frame),len)) processFrame(frame,len,true);
-  reportBleMidiErrors();
 }
 
 void setup() {
-  pinMode(D9,OUTPUT);
-  digitalWrite(D9,LOW);
-  Serial.begin(115200);
-  TinyUSBDevice.detach();
-  TinyUSBDevice.setProductDescriptor("PicoRecorder nRF");
-  // Seeed 1.1.13 can include the older inline setStringDescriptor()
-  // which overwrites the MIDI cable count in Adafruit TinyUSB 3.8.x.
-  // Keep the product name above and use the library's cable setter.
-  usbMidi.setCables(1);
-  usbMidiReady = usbMidi.begin();
-  delay(500);
-  TinyUSBDevice.attach();
-  storageReady=mountStorage();
+  EEPROM.begin(64);
   uint8_t saved[19]={};
-  if(readRecord("/rec.bin",saved) && saved[0]=='P' && (saved[1]==9 || saved[1]==11 ||
+  EEPROM.get(0, saved);
+  if (saved[0]=='P' && (saved[1]==9 || saved[1]==11 ||
       (saved[1]==12 && saved[12]<=1 && validExtra(saved+13))) && validConfig(saved+2,saved[1]==12)) {
     touchOnly = saved[1]==12 ? saved[12]!=0 : saved[1]==11;
     if (saved[1]==12) memcpy(auxExtra,saved+13,6);
     applyConfig(saved+2);
   }
-  if(storageReady) startBleMidi();
-  else Serial.println("Storage unavailable: MIDI via USB only");
-  analogReference(AR_INTERNAL); // 0..3.6 V conversion range, GPIO limit still 3.3 V.
+
+  // Configure 12-bit ADC for smooth MPX5010GP readings
   analogReadResolution(12);
 
   // Initialize smoothing buffer
@@ -586,17 +511,30 @@ void setup() {
   for (int i=0; i<matrixCols; ++i) pinMode(colPins[i], INPUT_PULLUP);
   if (separateReset) pinMode(D10, INPUT_PULLUP);
 
+  // The XIAO board variant maps Wire to GP6 / GP7.
+  Wire.setSDA(I2C_SDA_PIN);
+  Wire.setSCL(I2C_SCL_PIN);
   Wire.begin();
+
+  // Initialize USB MIDI.
+  TinyUSBDevice.detach();
+  TinyUSBDevice.setProductDescriptor("XIAORecorder RP2040");
+  usbMidi.setStringDescriptor("XIAORecorder RP2040");
+  usbMidi.begin();
+  delay(50);
+  TinyUSBDevice.attach();
+
+  // Short delay so power and hand movement settle before calibrating MPR121
+  delay(600);
+
+  Serial.begin(115200);
   calibrateTouchPads();
   if (Serial) Serial.println(firmwareVersion);
-  if (!beginRecorderAudio(SPEAKER_OUTPUT,DAC_LEVEL_DB))
-    Serial.println("DAC missing or setup failed. MIDI remains available.");
 }
 
 int getSmoothedPressure() {
   breathTotal -= breathReadings[readIndex];
-  int raw = analogRead(PRESSURE_PIN);
-  breathReadings[readIndex] = raw >= 3740 ? 4095 : raw; // Report rail faults to the browser.
+  breathReadings[readIndex] = analogRead(PRESSURE_PIN);
   breathTotal += breathReadings[readIndex];
   readIndex = (readIndex + 1) % SMOOTH_SAMPLES;
   return breathTotal / SMOOTH_SAMPLES;
@@ -635,25 +573,25 @@ void triggerAuxAction(int mode, bool pressed) {
       break;
 
     case AUX_PITCH_BEND_UP:
-      sendRecorderPitchBend(pressed ? PITCH_BEND_AMOUNT : 0);
+      sendUsbPitchBend(pressed ? PITCH_BEND_AMOUNT : 0);
       break;
 
     case AUX_PITCH_BEND_DOWN:
-      sendRecorderPitchBend(pressed ? -PITCH_BEND_AMOUNT : 0);
+      sendUsbPitchBend(pressed ? -PITCH_BEND_AMOUNT : 0);
       break;
 
     case AUX_SUSTAIN:
-      sendRecorderCC(64, pressed ? 127 : 0);
+      sendUsbCC(64, pressed ? 127 : 0);
       break;
 
     case AUX_MODULATION:
-      sendRecorderCC(1, pressed ? MOD_WHEEL_AMOUNT : 0);
+      sendUsbCC(1, pressed ? MOD_WHEEL_AMOUNT : 0);
       break;
 
     case AUX_PORTAMENTO:
       if (pressed) {
         portamentoOn = !portamentoOn;
-        sendRecorderCC(65, portamentoOn ? 127 : 0);
+        sendUsbCC(65, portamentoOn ? 127 : 0);
       }
       break;
 
@@ -662,9 +600,9 @@ void triggerAuxAction(int mode, bool pressed) {
         if (!droneActive && currentNote >= 0) {
           droneActive = true;
           droneNote = currentNote;
-          sendRecorderNoteOn(droneNote, 90);
+          sendUsbNoteOn(droneNote, 90);
         } else if (droneActive) {
-          sendRecorderNoteOff(droneNote);
+          sendUsbNoteOff(droneNote);
           droneActive = false;
           droneNote = -1;
         }
@@ -674,14 +612,14 @@ void triggerAuxAction(int mode, bool pressed) {
     case AUX_PROGRAM_NEXT:
       if (pressed) {
         currentProgram = (currentProgram + 1) % 128;
-        sendRecorderProgramChange(currentProgram);
+        sendUsbProgramChange(currentProgram);
       }
       break;
 
     case AUX_PROGRAM_PREV:
       if (pressed) {
         currentProgram = (currentProgram == 0) ? 127 : currentProgram - 1;
-        sendRecorderProgramChange(currentProgram);
+        sendUsbProgramChange(currentProgram);
       }
       break;
   }
@@ -695,21 +633,21 @@ void midiPanic() {
   panicMuted = true;
   // Release only controllers actually held, including user-assigned CCs.
   for (uint8_t i=0; i<4; ++i) {
-    if (activeCCButtons & (1u << i)) sendRecorderCC(auxExtra[i+2], 0);
+    if (activeCCButtons & (1u << i)) sendUsbCC(auxExtra[i+2], 0);
   }
   activeCCButtons = 0;
-  if (currentNote>=0) sendRecorderNoteOff(currentNote);
-  if (droneActive && droneNote>=0) sendRecorderNoteOff(droneNote);
+  if (currentNote>=0) sendUsbNoteOff(currentNote);
+  if (droneActive && droneNote>=0) sendUsbNoteOff(droneNote);
   currentNote = droneNote = -1;
   isBlowing = droneActive = portamentoOn = false;
-  sendRecorderCC(120,0); // All Sound Off
-  sendRecorderCC(64,0);
-  sendRecorderCC(65,0);
-  sendRecorderCC(123,0); // All Notes Off
-  sendRecorderCC(121,0); // Reset All Controllers
-  sendRecorderPitchBend(0);
-  sendRecorderCC(1,0);
-  sendRecorderCC(2,0);
+  sendUsbCC(120,0); // All Sound Off
+  sendUsbCC(64,0);
+  sendUsbCC(65,0);
+  sendUsbCC(123,0); // All Notes Off
+  sendUsbCC(121,0); // Reset All Controllers
+  sendUsbPitchBend(0);
+  sendUsbCC(1,0);
+  sendUsbCC(2,0);
 }
 
 void handleAux(uint8_t index, bool pressed) {
@@ -727,7 +665,7 @@ void handleAux(uint8_t index, bool pressed) {
     if (pressed) activeCCButtons |= bit;
     else if (activeCCButtons & bit) activeCCButtons &= ~bit;
     else return; // Panic already released this controller.
-    sendRecorderCC(auxExtra[index+2], pressed ? 127 : 0);
+    sendUsbCC(auxExtra[index+2], pressed ? 127 : 0);
   } else triggerAuxAction(mode,pressed);
 }
 
@@ -756,7 +694,6 @@ void handleButtons() {
         case BTN_META:
           midiPanic();
           transpose = 0;
-          setRecorderAudio(-1,0); // The DMA engine keeps running during calibration.
           calibrateTouchPads();
           recordedButtonPress(i); // Show reset after the blocking calibration.
           break;
@@ -781,34 +718,15 @@ int settledNote(int note, unsigned long now) {
 
 constexpr bool ENABLE_PAD_LOG = false;
 
-void scanRecorder() {
+void loop() {
+  // Service USB MIDI.
   serviceMidi();
-  if (!usbMidiReady && Serial) {
-    static uint32_t lastWarning = 0;
-    if (millis() - lastWarning >= 3000) {
-      lastWarning = millis();
-      Serial.println("USB MIDI registration failed. Check TinyUSB installation.");
-    }
-  }
 
   static unsigned long scanStart = 0;
   if (micros() - scanStart < 1200) return;
   scanStart = micros();
   handleButtons();
 
-  // Keep SysEx discovery, settings and SW9 working on a bare board.
-  // Never use floating pressure or an empty pad mask to start a note.
-  if (!padsReady) {
-    lastPressure = 0;
-    static uint32_t lastProbe = 0;
-    if (millis() - lastProbe >= 1000) {
-      lastProbe = millis();
-      Wire.beginTransmission(0x5A);
-      if (Wire.endTransmission() == 0) calibrateTouchPads();
-      if (Serial && !padsReady) Serial.println("Configuration only: MPR121 missing at 0x5A.");
-    }
-    return;
-  }
   int pressure = lastPressure = getSmoothedPressure();
   uint16_t touched = readPads();
   int matched = settledNote(lookupNote(touched), millis());
@@ -848,10 +766,10 @@ void scanRecorder() {
     static unsigned long lastMatch = 0;
     if (matched < 0) {
       if (currentNote >= 0 && millis() - lastMatch >= graceMs) {
-        sendRecorderNoteOff(currentNote);
+        sendUsbNoteOff(currentNote);
         currentNote = -1;
         isBlowing = false;
-        sendRecorderCC(2, 0);
+        sendUsbCC(2, 0);
       }
 
       return;
@@ -864,21 +782,21 @@ void scanRecorder() {
       // Breath attack -> Note On
       isBlowing = true;
       currentNote = targetNote;
-      sendRecorderCC(2, breathCC);
-      sendRecorderNoteOn(currentNote, breathCC);
+      sendUsbCC(2, breathCC);
+      sendUsbNoteOn(currentNote, breathCC);
       lastCC2 = breathCC;
     } else {
       // Legato note change while blowing
       if (targetNote != currentNote) {
-        sendRecorderNoteOn(targetNote, breathCC);
-        sendRecorderNoteOff(currentNote);
+        sendUsbNoteOn(targetNote, breathCC);
+        sendUsbNoteOff(currentNote);
         currentNote = targetNote;
       }
       // Continuous breath expression (MIDI CC 2)
       static unsigned long lastExpression = 0;
       if (breathCC != lastCC2 && millis() - lastExpression >= 6) {
         lastExpression = millis();
-        sendRecorderCC(2, breathCC);
+        sendUsbCC(2, breathCC);
         lastCC2 = breathCC;
       }
     }
@@ -886,17 +804,12 @@ void scanRecorder() {
     // Breath stopped -> Note Off
     isBlowing = false;
     if (currentNote >= 0) {
-      sendRecorderNoteOff(currentNote);
+      sendUsbNoteOff(currentNote);
       currentNote = -1;
     }
-    sendRecorderCC(2, 0);
+    sendUsbCC(2, 0);
     lastCC2 = 0;
   }
 
 
-}
-
-void loop() {
-  scanRecorder();
-  setRecorderAudio(currentNote, isBlowing ? lastCC2 : 0);
 }
