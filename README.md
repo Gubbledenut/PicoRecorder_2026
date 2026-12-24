@@ -9,6 +9,10 @@ The Pico adaptation uses an MPR121 for touch sensing and adds USB and Bluetooth 
 
 OpenPipe 2026 is maintained by David Jacobs and builds on OpenPipe by Xulio Coira and OpenPipe Labs. The browser configurator uses Traverso recordings by Itai Weissman of [Dgtal Revival](https://www.dgtalrevival.com/), used with permission.
 
+## Firmware identification in v14.1
+
+Configurator 26.2.33 and later show the firmware version above Notes. Recompile and upload the sketch for your board, then reconnect. Earlier firmware still connects but cannot report its version. The original sketch folder names are unchanged.
+
 ## Single Hole Recorder in v14
 
 Use OpenPipe Configurator 26.2.31 or later. In **Fingering profile and recorder settings**, select **Single Hole Recorder**. Choose **Apply** to try it or **Save as startup** to retain it after power off.

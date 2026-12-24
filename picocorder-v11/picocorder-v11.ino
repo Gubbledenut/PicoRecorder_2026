@@ -1,5 +1,5 @@
 /*
- * Picocorder USB + Bluetooth (BLE) MIDI (v14 - Breath input protection, button monitor, OpenPipe configuration, Fast scan, Baroque fingerings with bell override and transition filtering)
+ * Picocorder USB + Bluetooth (BLE) MIDI (v14.1 - Breath input protection, button monitor, OpenPipe configuration, Fast scan, Baroque fingerings with bell override and transition filtering)
  * Raspberry Pi Pico W / Pico 2 W Port of KOOP Instruments Teensycorder
  *
  * Original Teensycorder © 2020 Michael Koopman, KOOP Instruments
@@ -479,6 +479,13 @@ struct RecorderCallbacks : MIDI_Callbacks {
     const uint8_t header[]={0xf0,0x7d,0x4f,0x50,0x26,1};
     if (msg.length<10 || memcmp(d,header,6) || d[msg.length-1]!=0xf7) return;
     uint8_t cmd=d[6], result=0;
+    // GET 7 returns only the firmware version. PC9 settings stay unchanged.
+    if (cmd==1 && msg.length==10 && d[8]==7) {
+      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,14,1,0xf7};
+      if (&port==&midi_usb) midi_usb.sendSysEx(info);
+      else midi_ble.sendSysEx(info);
+      return;
+    }
     if (cmd==1 && msg.length==10 && (d[8]==3 || d[8]==5 || d[8]==6)) {
       // Read only.
     } else if ((cmd==32 || cmd==33) && d[8]=='P' && d[9]=='C' &&
