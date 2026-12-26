@@ -1,5 +1,5 @@
 /*
- * Pico2w_WIFI v15.12 - USB MIDI + Wi-Fi or BLE + optional TLV320DAC3100 (v14 base - Breath input protection, button monitor, OpenPipe configuration, Fast scan, Baroque fingerings with bell override and transition filtering)
+ * Pico2w_WIFI v15.13 - USB MIDI + Wi-Fi or BLE + optional TLV320DAC3100 (v14 base - Breath input protection, button monitor, OpenPipe configuration, Fast scan, Baroque fingerings with bell override and transition filtering)
  * Raspberry Pi Pico W / Pico 2 W Port of KOOP Instruments Teensycorder
  *
  * Original Teensycorder © 2020 Michael Koopman, KOOP Instruments
@@ -351,7 +351,9 @@ void sendDualCC(uint8_t controller, uint8_t value) {
   if (midi_ble) midi_ble->sendControlChange(addr, value);
 }
 
+int wifiBend = 0;
 void sendDualPitchBend(int bendOffset) {
+  wifiBend = bendOffset;
   // Control Surface Pitch Bend expects 14-bit unsigned value (0..16383, center = 8192)
   uint16_t bend14 = constrain(8192 + bendOffset, 0, 16383);
   midi_usb.sendPitchBend(getCSChannel(), bend14);
@@ -574,6 +576,12 @@ struct RecorderCallbacks : MIDI_Callbacks {
     const uint8_t header[]={0xf0,0x7d,0x4f,0x50,0x26,1};
     if (msg.length<10 || memcmp(d,header,6) || d[msg.length-1]!=0xf7) return;
     uint8_t cmd=d[6], result=0;
+    // Identify this model on BLE without disclosing the USB-only Wi-Fi credentials.
+    if (&port!=&midi_usb && midi_ble && msg.length==10 && cmd==1 && d[8]==8) {
+      const uint8_t model[]={0xf0,0x7d,0x4f,0x50,0x26,1,101,d[7],'P','C',15,'W',0xf7};
+      midi_ble->sendSysEx(model);
+      return;
+    }
     // Wireless control is USB only. Never send the key over BLE.
     if (&port==&midi_usb && msg.length==10 && ((cmd==1 && d[8]==8) || cmd==34)) {
       radioReply(d[7],cmd==34 ? d[8] : 127);
@@ -581,7 +589,7 @@ struct RecorderCallbacks : MIDI_Callbacks {
     }
     // GET 7 returns only the firmware version. PC9 settings stay unchanged.
     if (cmd==1 && msg.length==10 && d[8]==7) {
-      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,15,12,0xf7};
+      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,15,13,0xf7};
       if (&port==&midi_usb) midi_usb.sendSysEx(info);
       else if (midi_ble) midi_ble->sendSysEx(info);
       return;
@@ -621,6 +629,7 @@ struct RecorderCallbacks : MIDI_Callbacks {
 
 
 void setup() {
+  TinyUSBDevice.setProductDescriptor("Pico 2w wifi");
   EEPROM.begin(64);
   // Preserve the previous DAC volume limit on existing instruments.
   if (EEPROM.read(24)==0xD5 && EEPROM.read(26)<=100) volumePct=EEPROM.read(26);
@@ -642,7 +651,7 @@ void setup() {
     static BluetoothMIDI_Interface bluetooth;
     midi_ble = &bluetooth;
     midi_ble->setCallbacks(recorderCallbacks);
-    midi_ble->setName("Pico2w WIFI BLE MIDI");
+    midi_ble->setName("Pico 2w wifi BLE MIDI");
   }
   // Configure 12-bit ADC for smooth pressure readings
   analogReadResolution(12);
@@ -1008,7 +1017,10 @@ static void updateAudioPots() {
 void loop() {
   if(USE_DAC) serviceRecorderAudio();
   scanRecorder();
-  if (apReady) web.handleClient();
+  if (apReady) {
+    streamPerformance();
+    web.handleClient();
+  }
 #if USE_DAC
   updateAudioPots();
   const bool audible = dacOK && !panicMuted;

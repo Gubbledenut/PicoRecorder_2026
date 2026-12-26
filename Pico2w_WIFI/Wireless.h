@@ -1,6 +1,7 @@
 #pragma once
 #include <WiFi.h>
 #include <WebServer.h>
+#include <WebSocketsServer.h>
 #include "LocalPage.h"
 
 // EEPROM 0..31 belongs to the normal recorder. Mode 0 USB, 1 BLE, 2 AP.
@@ -99,6 +100,41 @@ static void webWrite() {
     "Stop playing and release switches, drone and glide.":result?"Storage error.":save?"Saved for startup.":"Applied until restart.");
 }
 
+static WebSocketsServer music(81);
+static bool sendSnapshot = false;
+
+// A complete snapshot per change lets the phone recover from a reconnect.
+// 255 is silence. Send a heartbeat even when a single note is held.
+static void streamPerformance() {
+  music.loop();
+  if (!music.connectedClients()) return;
+  static uint8_t last[6]={};
+  static uint32_t sentAt=0;
+  uint32_t now=millis();
+  const int bend=constrain(wifiBend,-8192,8191)+8192;
+  uint8_t frame[]={uint8_t(isBlowing && currentNote>=0 ? currentNote : 255),
+    uint8_t(isBlowing ? constrain(lastCC2,0,127) : 0),
+    uint8_t(droneActive && droneNote>=0 ? droneNote : 255),
+    uint8_t(touchOnly),uint8_t(bend&127),uint8_t(bend>>7)};
+  if(!sendSnapshot && now-sentAt<180 && !memcmp(last,frame,sizeof(frame)))return;
+  music.broadcastBIN(frame,sizeof(frame));
+  memcpy(last,frame,sizeof(frame));
+  sentAt=now;
+  sendSnapshot=false;
+}
+
+static void serveSample() {
+  int index=webNumber("id",5), midi=0;
+  uint32_t count=0;
+  float root=0;
+  auto pcm=recorderSample(index,count,midi,root);
+  if(!pcm){web.send(404,"text/plain","Unknown sample");return;}
+  web.sendHeader("X-Note",String(midi));
+  web.sendHeader("X-Root-Hz",String(root,6));
+  web.sendHeader("Cache-Control","no-store");
+  web.send_P(200,"application/octet-stream",reinterpret_cast<const char *>(pcm),count*sizeof(int16_t));
+}
+
 static void startAccessPoint(){
   IPAddress ip(192,168,4,1);
   WiFi.mode(WIFI_AP);
@@ -106,8 +142,18 @@ static void startAccessPoint(){
      !WiFi.softAP("Pico2w WIFI",networkKey)) return;
   web.collectHeaders("X-Pico-Local");
   web.on("/",HTTP_GET,[]{web.send_P(200,"text/html; charset=utf-8",localPage);});
+  web.on("/sample",HTTP_GET,serveSample);
   web.on("/state",HTTP_GET,webState);
   web.on("/settings",HTTP_POST,webWrite);
   web.begin();
+  static const char *headers[]={"Origin"};
+  music.onValidateHttpHeader([](String name,String value) {
+    return !name.equalsIgnoreCase("Origin") || value=="http://192.168.4.1";
+  },headers,1);
+  music.onEvent([](uint8_t,WStype_t type,uint8_t *,size_t){
+    if(type==WStype_CONNECTED)sendSnapshot=true;
+  });
+  music.begin();
+  music.enableHeartbeat(5000,2000,2);
   apReady=true;
 }

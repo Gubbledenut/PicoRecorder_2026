@@ -25,16 +25,20 @@ Tuning pitch[128];
 
 Adafruit_TLV320DAC3100 codec;
 
+float sampleRoot(const ChanterSample &entry) {
+  // The two lowest recordings contain 16 and 32 complete cycles.
+  if (entry.midiNote==58) return 16*fs/entry.audio.frames;
+  if (entry.midiNote==60) return 32*fs/entry.audio.frames;
+  return entry.audio.rootHz;
+}
+
 void tune() {
   for (int n=0; n<128; ++n) {
     auto best = &traversoNotes[0];
     for (const auto &s : traversoNotes)
       if (abs(n-int(s.midiNote)) < abs(n-int(best->midiNote))) best=&s;
     const auto &sample = best->audio;
-    // These recordings contain 16 and 32 cycles respectively.
-    float root = sample.rootHz;
-    if (best->midiNote==58) root=16*44100.f/sample.frames;
-    if (best->midiNote==60) root=32*44100.f/sample.frames;
+    float root = sampleRoot(*best);
     float hz=440.f*powf(2.f,(n-69)/12.f);
     pitch[n]={&sample,uint32_t(65536.f*hz*44100.f/(fs*root)+0.5f)};
   }
@@ -80,6 +84,15 @@ void fillBlock(uint32_t *dst) {
     dst[j]=uint32_t(uint16_t(mixed))*0x10001u;
   }
 }
+}
+
+const int16_t *recorderSample(unsigned index, uint32_t &count, int &midi, float &root) {
+  if (index >= traverso.chanterCount) return nullptr;
+  const auto &entry = traversoNotes[index];
+  count = entry.audio.frames;
+  midi = entry.midiNote;
+  root = sampleRoot(entry);
+  return entry.audio.pcm;
 }
 
 void serviceRecorderAudio() {

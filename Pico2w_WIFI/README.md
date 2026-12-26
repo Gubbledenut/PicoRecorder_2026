@@ -1,15 +1,18 @@
-# Pico2w_WIFI v15.12
+# Pico2w_WIFI v15.13
 
 Open [Pico2w_WIFI.ino](Pico2w_WIFI.ino) in Arduino IDE. Keep the entire folder together. See the [four-page wiring guide](../Pico2w_Recorder/Pico2w-Wiring.pdf) and [pin reference](Wiring.h).
 
 ## Wi-Fi test build
 
 1. Upload this sketch to a Pico 2 W. The first boot starts a password-protected access point named **Pico2w WIFI**. A previously saved wireless selection takes priority.
-2. Connect the recorder by USB MIDI to OpenPipe Configurator **26.2.36** or later. Open **Wireless → Show Wi-Fi password**. The recorder generates a device-specific password and saves it in EEPROM. It is only reported via USB. Erasing EEPROM changes it.
+2. Connect the recorder by USB MIDI to OpenPipe Configurator **26.2.38** or later. Open **Wireless → Show Wi-Fi password**. The recorder generates a device-specific password and saves it in EEPROM. It is only reported via USB. Erasing EEPROM changes it.
 3. On the phone or tablet join **Pico2w WIFI**. Stay connected if the device reports no internet. Open **http://192.168.4.1/** in a browser. Bookmark it. No router, app or Web MIDI permission is required on the phone.
 4. Check the note, pressure, switch and pad indicators. Release the pads and switches, stop blowing and turn off drone and glide before changing settings. **Apply** lasts until restart. **Save as default** stores the form. **Reload** discards local edits and rereads the device.
 
-The local page controls the recorder and shows live readings. It does not stream audio or MIDI over Wi-Fi. Use USB MIDI or the optional wired DAC for performance in Wi-Fi mode. Close the page or select Off for minimum network traffic. Any client with the password can change settings, so keep it private.
+5. Tap **Speaker muted** to enable Traverso on your phone. The browser loads six samples from the recorder and plays note, breath, bend and drone changes received over a local WebSocket on port 81. No DAC or internet connection is required. Keep the tab visible. Tap again after a disconnect or switching apps.
+6. Adjust master and drone volume on the page. These sliders affect this browser only. Assign Drone Hold to a switch to start and stop the drone. Mute other MIDI players to avoid doubling. Wireless latency depends on the phone and network.
+
+Configurator identifies this sketch as **Pico 2w wifi**. USB MIDI and the optional wired DAC remain available. Close the page or select Off for minimum network traffic. Any client with the password can change settings, so keep it private.
 
 ### Changing modes
 
@@ -19,7 +22,7 @@ Select Wi-Fi, Bluetooth MIDI or Off in the USB Configurator or on the local page
 
 1. Select Raspberry Pi Pico 2 W in the Arduino-Pico core.
 2. Select Adafruit TinyUSB for USB Stack and IPv4 + Bluetooth for IP/Bluetooth Stack.
-3. Install Adafruit MPR121, Control Surface, BusIO and the Adafruit TLV320 I2S library with its dependencies. The audio source builds even when local audio is disabled.
+3. Install **WebSockets by Markus Sattler** (tested with 2.7.2) in Library Manager. Install Adafruit MPR121, Control Surface, BusIO and the Adafruit TLV320 I2S library with its dependencies. The audio source builds even when local audio is disabled.
 4. Choose the three options near the top of the sketch. Check the pressure sensor package against its own marking before wiring. The illustrated sensor is labelled XGZP6847A.
 5. Compile and upload with the touch pads uncovered and the pressure sensor at rest.
 
