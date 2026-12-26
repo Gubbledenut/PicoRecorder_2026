@@ -1,5 +1,5 @@
 /*
- * Pico2w_WIFI v15.14 - USB MIDI + Wi-Fi or BLE + optional TLV320DAC3100 (v14 base - Breath input protection, button monitor, OpenPipe configuration, Fast scan, Baroque fingerings with bell override and transition filtering)
+ * Pico2w_Wireless v15.15 - USB MIDI + Wi-Fi and BLE + optional TLV320DAC3100 (v14 base - Breath input protection, button monitor, OpenPipe configuration, Fast scan, Baroque fingerings with bell override and transition filtering)
  * Raspberry Pi Pico W / Pico 2 W Port of KOOP Instruments Teensycorder
  *
  * Original Teensycorder © 2020 Michael Koopman, KOOP Instruments
@@ -14,10 +14,10 @@
 // Edit the number on each #define line. Save, verify and upload to Pico 2 W.
 // Open Wiring.h in the Arduino tab list for connections. No settings there.
 
-// Wireless test: USB MIDI always runs. First boot creates Pico2w WIFI.
+// USB MIDI always runs. Default: Wi-Fi + BLE MIDI. Saved modes take priority.
 // Select this recorder over USB in Configurator for its password and
 // next boot mode. In Wi-Fi mode open http://192.168.4.1 on that network.
-// For Bluetooth select Bluetooth MIDI, save and power cycle. Pair in MIDI settings.
+// Select All connections to use both radios. Save and power cycle once.
 // Use the saved HTTPS Configurator for offline playback. Off leaves only USB MIDI.
 // 1. BREATH SENSOR | Choose the fitted 5 V sensor, even in touch mode.
 // 1 = MPX5010GP, 0-10 kPa. Initial onset 210, full blow 1050.
@@ -28,7 +28,7 @@
 
 // 2. LOCAL HEADPHONE AUDIO | Adafruit TLV320DAC3100, Traverso samples.
 // 1 = Run DAC alongside MIDI. MIDI continues if DAC detection fails.
-// 0 = Skip the DAC. Play via USB or Bluetooth MIDI. Both pots are ignored.
+// 0 = Skip the DAC. Play via USB, Bluetooth MIDI or Wi-Fi. Both pots are ignored.
 #define USE_DAC 0
 
 // 3. AUDIO CONTROLS | Set 0 unless BOTH 10k linear pots are wired.
@@ -108,6 +108,7 @@ const int MOD_WHEEL_AMOUNT  = 90;   // Range: 0 to 127 (CC 1 vibrato depth when 
 USBMIDI_Interface midi_usb;
 BluetoothMIDI_Interface *midi_ble = nullptr;
 bool bleNotePending = false;
+static bool bleReady() { return midi_ble && midi_ble->isConnected(); }
 
 // --- MPR121 Software Self-Calibrating Touch Setup ---
 Adafruit_MPR121 cap = Adafruit_MPR121();
@@ -339,19 +340,19 @@ Channel getCSChannel() {
 void sendDualNoteOn(uint8_t note, uint8_t velocity) {
   MIDIAddress addr { note, getCSChannel() };
   midi_usb.sendNoteOn(addr, velocity);
-  if (midi_ble) { midi_ble->sendNoteOn(addr, velocity); bleNotePending = true; }
+  if (bleReady()) { midi_ble->sendNoteOn(addr, velocity); bleNotePending = true; }
 }
 
 void sendDualNoteOff(uint8_t note) {
   MIDIAddress addr { note, getCSChannel() };
   midi_usb.sendNoteOff(addr, 0);
-  if (midi_ble) { midi_ble->sendNoteOff(addr, 0); bleNotePending = true; }
+  if (bleReady()) { midi_ble->sendNoteOff(addr, 0); bleNotePending = true; }
 }
 
 void sendDualCC(uint8_t controller, uint8_t value) {
   MIDIAddress addr { controller, getCSChannel() };
   midi_usb.sendControlChange(addr, value);
-  if (midi_ble) midi_ble->sendControlChange(addr, value);
+  if (bleReady()) midi_ble->sendControlChange(addr, value);
 }
 
 int wifiBend = 0;
@@ -360,13 +361,13 @@ void sendDualPitchBend(int bendOffset) {
   // Control Surface Pitch Bend expects 14-bit unsigned value (0..16383, center = 8192)
   uint16_t bend14 = constrain(8192 + bendOffset, 0, 16383);
   midi_usb.sendPitchBend(getCSChannel(), bend14);
-  if (midi_ble) midi_ble->sendPitchBend(getCSChannel(), bend14);
+  if (bleReady()) midi_ble->sendPitchBend(getCSChannel(), bend14);
 }
 
 void sendDualProgramChange(uint8_t program) {
   MIDIAddress addr { program, getCSChannel() };
   midi_usb.sendProgramChange(addr);
-  if (midi_ble) midi_ble->sendProgramChange(addr);
+  if (bleReady()) midi_ble->sendProgramChange(addr);
 }
 
 // Keep hands clear while the MPR121 establishes its baseline.
@@ -592,7 +593,7 @@ struct RecorderCallbacks : MIDI_Callbacks {
     }
     // GET 7 returns only the firmware version. PC9 settings stay unchanged.
     if (cmd==1 && msg.length==10 && d[8]==7) {
-      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,15,14,0xf7};
+      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,15,15,0xf7};
       if (&port==&midi_usb) midi_usb.sendSysEx(info);
       else if (midi_ble) midi_ble->sendSysEx(info);
       return;
@@ -632,7 +633,7 @@ struct RecorderCallbacks : MIDI_Callbacks {
 
 
 void setup() {
-  TinyUSBDevice.setProductDescriptor("Pico 2w wifi");
+  TinyUSBDevice.setProductDescriptor("Pico 2W Wireless");
   EEPROM.begin(64);
   // Preserve the previous DAC volume limit on existing instruments.
   if (EEPROM.read(24)==0xD5 && EEPROM.read(26)<=100) volumePct=EEPROM.read(26);
@@ -650,11 +651,11 @@ void setup() {
   }
   midi_usb.setCallbacks(recorderCallbacks);
   loadRadio();
-  if (radioMode == 1) {
+  if (radioMode & radioBLE) {
     static BluetoothMIDI_Interface bluetooth;
     midi_ble = &bluetooth;
     midi_ble->setCallbacks(recorderCallbacks);
-    midi_ble->setName("Pico 2w wifi BLE MIDI");
+    midi_ble->setName("Pico 2W Wireless BLE MIDI");
   }
   // Configure 12-bit ADC for smooth pressure readings
   analogReadResolution(12);
@@ -681,7 +682,7 @@ void setup() {
 
   Serial.begin(115200);
   calibrateTouchPads();
-  if (radioMode == 2) startAccessPoint();
+  if (radioMode & radioAP) startAccessPoint();
   if(USE_DAC) dacOK=beginRecorderAudio(false,-24);
 }
 
@@ -1022,13 +1023,9 @@ void loop() {
   scanRecorder();
   // Keep the note-off, new expression and note-on in one BLE packet when possible.
   // Flush after scanning instead of waiting for the MIDI sender timeout.
-  if (midi_ble && bleNotePending) {
+  if (bleNotePending) {
     bleNotePending = false;
-    midi_ble->sendNow();
-  }
-  if (apReady) {
-    streamPerformance();
-    web.handleClient();
+    if (bleReady()) midi_ble->sendNow();
   }
 #if USE_DAC
   updateAudioPots();
@@ -1038,4 +1035,9 @@ void loop() {
                    droneActive ? droneNote : -1, droneLevel, master);
   serviceRecorderAudio();
 #endif
+  // Service the playing inputs and optional DAC before network clients.
+  if (apReady) {
+    streamPerformance();
+    web.handleClient();
+  }
 }

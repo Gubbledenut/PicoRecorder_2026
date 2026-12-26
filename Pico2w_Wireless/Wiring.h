@@ -1,7 +1,7 @@
 #pragma once
 /*
- * Pico2w_WIFI | Wiring reference only
- * Edit build options in Pico2w_WIFI.ino. P numbers are physical Pico pins.
+ * Pico2w_Wireless | Wiring reference only
+ * Edit build options in Pico2w_Wireless.ino. P numbers are physical Pico pins.
  * Power off before wiring. GPIO is 3.3 V only. Use common ground.
  *
  * COMPLETE PINOUT REFERENCE

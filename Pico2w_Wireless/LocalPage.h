@@ -2,7 +2,7 @@
 // Local assets only. The phone needs no internet service or Web MIDI.
 static const char localPage[] PROGMEM = R"PAGE(<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pico2w WIFI</title>
+<title>Pico 2W Wireless</title>
 <style>
 *{box-sizing:border-box}body{margin:auto;max-width:650px;padding:18px;background:#101918;color:#eff9f4;font:16px system-ui}
 header,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between}
@@ -14,7 +14,7 @@ input,select{width:100%;background:#122421;color:white;margin-top:5px}button{cur
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
 footer{background:#101918;position:sticky;bottom:0;padding:10px 0}p{line-height:1.4}#result{display:block;margin:8px 0}
 input[type=range]{width:100%;accent-color:#88e9bc;padding:0}</style></head><body>
-<header><h1>Pico2w WIFI</h1><small>Recorder · v15.14</small></header>
+<header><h1>Pico 2W Wireless</h1><small>Recorder · v15.15</small></header>
 <div id="status" role="status">Connecting…</div>
 <section><div class="row"><strong id="note">—</strong><span id="pressure"></span></div>
 <progress id="meter" max="4095" value="0"></progress>
@@ -26,8 +26,8 @@ input[type=range]{width:100%;accent-color:#88e9bc;padding:0}</style></head><body
 <small>Traverso samples · Itai Weissman / Dgtal Revival</small></details>
 <form id="editor"><details open><summary>Playing settings</summary><div class="grid" id="play"></div></details>
 <details><summary>Programmable switches</summary><div class="grid" id="switches"></div></details>
-<details><summary>Wireless at startup</summary><p>USB MIDI stays on. Save and power cycle to switch wireless mode.</p><p>Before switching to Bluetooth, open the online Configurator and wait for Offline ready. Pair Pico 2w wifi BLE MIDI in your MIDI settings, then select it in Configurator and enable the speaker. This Wi-Fi page will close when you restart in Bluetooth mode.</p>
-<select id="radio" aria-label="Wireless mode"><option value="0">Off</option><option value="1">Bluetooth MIDI</option><option value="2">Pico2w WIFI</option></select>
+<details><summary>Wireless at startup</summary><p>USB MIDI stays on. Save and power cycle to switch wireless mode.</p><p>All connections keeps Bluetooth MIDI and this Wi-Fi page available together. Use one speaker at a time. Pair Pico 2W Wireless BLE MIDI in your MIDI settings, then select it in Configurator and enable the speaker. Bluetooth-only mode closes this page on restart.</p>
+<select id="radio" aria-label="Wireless mode"><option value="3">All connections</option><option value="2">USB + Wi-Fi</option><option value="1">USB + Bluetooth MIDI</option><option value="0">USB MIDI only</option></select>
 <p><button type="button" id="saveRadio">Save wireless mode</button></p></details>
 <footer><output id="result" role="status"></output><div class="row"><button type="submit">Apply</button><button id="save" type="submit">Save as default</button><button type="button" id="reload">Reload</button></div></footer></form>
 <script>

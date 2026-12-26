@@ -4,16 +4,17 @@
 #include <WebSocketsServer.h>
 #include "LocalPage.h"
 
-// EEPROM 0..31 belongs to the normal recorder. Mode 0 USB, 1 BLE, 2 AP.
+// EEPROM 0..31 belongs to the normal recorder. USB is unconditional. Wireless modes are a bit mask.
 static constexpr int radioSlot=32;
 static constexpr int keyLength=12;
-static uint8_t radioMode=2, nextRadio=2;
+static constexpr uint8_t radioBLE=1, radioAP=2, radioAll=radioBLE | radioAP;
+static uint8_t radioMode=radioAll, nextRadio=radioAll;
 static char networkKey[keyLength+1]={};
 static bool apReady=false;
 static WebServer web(80);
 
 static void loadRadio() {
-  if (EEPROM.read(radioSlot)==0x57 && EEPROM.read(radioSlot+1)<=2)
+  if (EEPROM.read(radioSlot)==0x57 && EEPROM.read(radioSlot+1)<=radioAll)
     radioMode=nextRadio=EEPROM.read(radioSlot+1);
   constexpr char alphabet[]="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   bool valid=EEPROM.read(radioSlot+2)==0xA7;
@@ -32,7 +33,7 @@ static void loadRadio() {
 }
 
 static bool saveRadio(uint8_t mode) {
-  if(mode>2) return false;
+  if(mode>radioAll) return false;
   EEPROM.write(radioSlot,0x57);
   EEPROM.write(radioSlot+1,mode);
   if(!EEPROM.commit()) return false;
@@ -78,7 +79,7 @@ static void webWrite() {
     web.send(403,"text/plain","Use the local recorder page."); return;
   }
   if(web.hasArg("radio")){
-    int mode=webNumber("radio",2);
+    int mode=webNumber("radio",radioAll);
     if(mode<0 || isBlowing || droneActive || !saveRadio(mode))
       web.send(409,"text/plain","Stop playing and try again.");
     else web.send(200,"text/plain","Wireless mode saved. Power cycle to switch.");
