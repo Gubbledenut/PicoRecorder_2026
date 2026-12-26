@@ -1,5 +1,5 @@
 /*
- * Pico2w_WIFI v15.13 - USB MIDI + Wi-Fi or BLE + optional TLV320DAC3100 (v14 base - Breath input protection, button monitor, OpenPipe configuration, Fast scan, Baroque fingerings with bell override and transition filtering)
+ * Pico2w_WIFI v15.14 - USB MIDI + Wi-Fi or BLE + optional TLV320DAC3100 (v14 base - Breath input protection, button monitor, OpenPipe configuration, Fast scan, Baroque fingerings with bell override and transition filtering)
  * Raspberry Pi Pico W / Pico 2 W Port of KOOP Instruments Teensycorder
  *
  * Original Teensycorder © 2020 Michael Koopman, KOOP Instruments
@@ -17,6 +17,8 @@
 // Wireless test: USB MIDI always runs. First boot creates Pico2w WIFI.
 // Select this recorder over USB in Configurator for its password and
 // next boot mode. In Wi-Fi mode open http://192.168.4.1 on that network.
+// For Bluetooth select Bluetooth MIDI, save and power cycle. Pair in MIDI settings.
+// Use the saved HTTPS Configurator for offline playback. Off leaves only USB MIDI.
 // 1. BREATH SENSOR | Choose the fitted 5 V sensor, even in touch mode.
 // 1 = MPX5010GP, 0-10 kPa. Initial onset 210, full blow 1050.
 // 2 = XGZP6847A, 0-5 kPa, 0.5-4.5 V out. Initial onset 440, full blow 1600.
@@ -105,6 +107,7 @@ const int MOD_WHEEL_AMOUNT  = 90;   // Range: 0 to 127 (CC 1 vibrato depth when 
 // --- Dual MIDI Interfaces (Simultaneous Wired USB MIDI + Wireless BLE MIDI) ---
 USBMIDI_Interface midi_usb;
 BluetoothMIDI_Interface *midi_ble = nullptr;
+bool bleNotePending = false;
 
 // --- MPR121 Software Self-Calibrating Touch Setup ---
 Adafruit_MPR121 cap = Adafruit_MPR121();
@@ -336,13 +339,13 @@ Channel getCSChannel() {
 void sendDualNoteOn(uint8_t note, uint8_t velocity) {
   MIDIAddress addr { note, getCSChannel() };
   midi_usb.sendNoteOn(addr, velocity);
-  if (midi_ble) midi_ble->sendNoteOn(addr, velocity);
+  if (midi_ble) { midi_ble->sendNoteOn(addr, velocity); bleNotePending = true; }
 }
 
 void sendDualNoteOff(uint8_t note) {
   MIDIAddress addr { note, getCSChannel() };
   midi_usb.sendNoteOff(addr, 0);
-  if (midi_ble) midi_ble->sendNoteOff(addr, 0);
+  if (midi_ble) { midi_ble->sendNoteOff(addr, 0); bleNotePending = true; }
 }
 
 void sendDualCC(uint8_t controller, uint8_t value) {
@@ -589,7 +592,7 @@ struct RecorderCallbacks : MIDI_Callbacks {
     }
     // GET 7 returns only the firmware version. PC9 settings stay unchanged.
     if (cmd==1 && msg.length==10 && d[8]==7) {
-      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,15,13,0xf7};
+      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,15,14,0xf7};
       if (&port==&midi_usb) midi_usb.sendSysEx(info);
       else if (midi_ble) midi_ble->sendSysEx(info);
       return;
@@ -1017,6 +1020,12 @@ static void updateAudioPots() {
 void loop() {
   if(USE_DAC) serviceRecorderAudio();
   scanRecorder();
+  // Keep the note-off, new expression and note-on in one BLE packet when possible.
+  // Flush after scanning instead of waiting for the MIDI sender timeout.
+  if (midi_ble && bleNotePending) {
+    bleNotePending = false;
+    midi_ble->sendNow();
+  }
   if (apReady) {
     streamPerformance();
     web.handleClient();

@@ -1,4 +1,4 @@
-# Pico2w_WIFI v15.13
+# Pico2w_WIFI v15.14
 
 Open [Pico2w_WIFI.ino](Pico2w_WIFI.ino) in Arduino IDE. Keep the entire folder together. See the [four-page wiring guide](../Pico2w_Recorder/Pico2w-Wiring.pdf) and [pin reference](Wiring.h).
 
@@ -17,6 +17,16 @@ Configurator identifies this sketch as **Pico 2w wifi**. USB MIDI and the option
 ### Changing modes
 
 Select Wi-Fi, Bluetooth MIDI or Off in the USB Configurator or on the local page, then save and power cycle. USB MIDI remains on in all three modes. The BLE MIDI interface is only started in Bluetooth mode. The access point is only started in Wi-Fi mode. Use the USB connection to recover from Off or a failed Wi-Fi connection. To return to standard firmware upload Pico2w_Recorder. Both sketches share the instrument settings. The test sketch reserves EEPROM bytes 32–46 for the radio selection and password.
+
+## Bluetooth MIDI and offline Traverso
+
+1. While online, open [OpenPipe Configurator](https://gubbledenut.github.io/openpipe-chanter-2026/) version **26.2.39** or later in Chrome on the Mac. Wait for **Offline ready**. Choose **Install app** if offered, or bookmark the page. Reopen in the same browser profile. Clearing site data removes the offline copy.
+2. Over USB, select **Wireless → Bluetooth MIDI**, save and power cycle. You can also save this mode on the local Wi-Fi page. USB MIDI stays active. The recorder access point stops in Bluetooth mode.
+3. In macOS Audio MIDI Setup open MIDI Studio, open Bluetooth Configuration and connect **Pico 2w wifi BLE MIDI**. In Configurator allow MIDI and SysEx access, choose the BLE MIDI port and turn on the speaker. Use only one player to avoid doubled notes.
+4. Test with the internet disconnected. The browser plays its saved Traverso loops from MIDI notes, breath and pitch bend. Fingering charts and settings remain available. The MIDI port must be visible to the operating system and browser. No direct Web Bluetooth connection is needed.
+5. Use USB to change wireless modes or read the Wi-Fi password. For updates, open Configurator online, close all its windows when prompted and reopen.
+
+Version 15.14 sends pending Bluetooth notes at the end of a scan. Actual latency depends on the Bluetooth connection and audio device. Use built-in speakers or wired headphones for comparisons.
 
 ## Build
 
