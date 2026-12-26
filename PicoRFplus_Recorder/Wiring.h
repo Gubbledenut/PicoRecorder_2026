@@ -24,8 +24,11 @@
  *    ELE10 --->  Finger 7 Right (Right Pinky - Right Hole)
  *    ELE11 --->  Finger 8 Bell (Bell Hole Key)
  *
- * MPX5010GP: pin 3 to USB 5 V, pin 2 to GND.
- * Pin 1 OUT -> 10 kOhm -> D0. Fit 15 kOhm from D0 to GND.
+ * Select PRESSURE_SENSOR in the main sketch. Use only one sensor.
+ * 2 (default) XGZP6847A 5 V module, 0-5 kPa: pin 1 open, 2 and 4 USB 5 V,
+ *   3 and 6 GND, pin 5 OUT. Verify the pin 1 mark on the module.
+ * 1 MPX5010GP: pin 3 to USB 5 V, pin 2 to GND, pin 1 OUT.
+ * Either sensor: OUT -> 10 kOhm -> D0. Fit 15 kOhm from D0 to GND.
  * Never apply 5 V to GPIO. Use 3.3 V for MPR121 power and I2C.
  *
  * Default separateReset = true. Use one BAT85S or 1N4148 per matrix switch.

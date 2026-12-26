@@ -1,16 +1,16 @@
-%PDF-1.3
+%PDF-1.4
 %‚„œ”
 1 0 obj
 <<
 /Producer (pypdf)
-/Title (PicoRFplus\137Recorder v15\05611 \174 USB and BLE MIDI)
+/Title (PicoRFplus Recorder v15\05611 \174 MIDI and breath wiring)
 >>
 endobj
 2 0 obj
 <<
 /Type /Pages
-/Count 3
-/Kids [ 4 0 R 16 0 R 18 0 R ]
+/Count 4
+/Kids [ 4 0 R 16 0 R 18 0 R 25 0 R ]
 >>
 endobj
 3 0 obj
@@ -36,7 +36,7 @@ endobj
 endobj
 5 0 obj
 <<
-/Length 16771
+/Length 16826
 >>
 stream
 1 0 0 1 0 0 cm  BT /F1 12 Tf 14.4 TL ET
@@ -58,7 +58,7 @@ n 30 34 m 812 34 l S
 .270588 .364706 .419608 rg
 BT 1 0 0 1 30 17 Tm /F2+0 9 Tf 10.8 TL (PicoRecorder v15.11     /     PicoRFplus_Recorder.ino     /     USB power only) Tj T* ET
 0 .411765 .341176 rg
-BT 1 0 0 1 620.9434 17 Tm /F2+0 9 Tf 10.8 TL (4 \001 2   +   SW9     /     WIRING    /    01   OF   03) Tj T* ET
+BT 1 0 0 1 620.9434 17 Tm /F2+0 9 Tf 10.8 TL (4 \001 2   +   SW9     /     WIRING    /    01   OF   04) Tj T* ET
 0 .411765 .341176 rg
 BT 1 0 0 1 30 489 Tm /F2+0 11 Tf 13.2 TL (U1    /    XIAO nRF52840 Plus) Tj T* ET
 0 .411765 .341176 rg
@@ -369,7 +369,7 @@ BT 1 0 0 1 449 273 Tm /F3+0 9 Tf 10.8 TL (Use 3.3 V bus pull-ups only. See R3 an
 .6 w
 n 30 258 m 812 258 l S
 0 .411765 .341176 rg
-BT 1 0 0 1 30 237 Tm /F2+0 11 Tf 13.2 TL (U3    /    MPX5010GP   \002   pressure input and 0.60\001 divider) Tj T* ET
+BT 1 0 0 1 30 237 Tm /F2+0 11 Tf 13.2 TL (U3    /    Option 1 only: MPX5010GP   -   For default XGZP6847A use sheet 4   \002   pressure input and 0.60\001 divider) Tj T* ET
 .937255 .952941 .964706 rg
 .082353 .184314 .25098 RG
 1 w
@@ -945,7 +945,7 @@ n 30 34 m 812 34 l S
 .270588 .364706 .419608 rg
 BT 1 0 0 1 30 17 Tm /F2+0 9 Tf 10.8 TL (PicoRecorder v15.11     /     PicoRFplus_Recorder.ino     /     USB power only) Tj T* ET
 0 .411765 .341176 rg
-BT 1 0 0 1 620.9434 17 Tm /F2+0 9 Tf 10.8 TL (4 \001 2   +   SW9     /     WIRING    /    02   OF   03) Tj T* ET
+BT 1 0 0 1 620.9434 17 Tm /F2+0 9 Tf 10.8 TL (4 \001 2   +   SW9     /     WIRING    /    02   OF   04) Tj T* ET
 0 .411765 .341176 rg
 BT 1 0 0 1 148 489 Tm /F2+0 10 Tf 12 TL (COL 1    /    D6) Tj T* ET
 0 .411765 .341176 RG
@@ -1712,7 +1712,7 @@ endobj
 endobj
 24 0 obj
 <<
-/Length 9676
+/Length 9647
 >>
 stream
 1 0 0 1 0 0 cm  BT /F1 12 Tf 14.4 TL ET
@@ -1734,7 +1734,7 @@ n 30 34 m 812 34 l S
 .270588 .364706 .419608 rg
 BT 1 0 0 1 30 17 Tm /F2+0 9 Tf 10.8 TL (PicoRecorder v15.11     /     PicoRFplus_Recorder.ino     /     USB power only) Tj T* ET
 0 .411765 .341176 rg
-BT 1 0 0 1 620.9434 17 Tm /F2+0 9 Tf 10.8 TL (4 \001 2   +   SW9     /     WIRING    /    03   OF   03) Tj T* ET
+BT 1 0 0 1 620.9434 17 Tm /F2+0 9 Tf 10.8 TL (4 \001 2   +   SW9     /     WIRING    /    03   OF   04) Tj T* ET
 .082353 .184314 .25098 rg
 .082353 .184314 .25098 RG
 1 w
@@ -1780,7 +1780,7 @@ BT 1 0 0 1 40 429 Tm /F2+0 9.1 Tf 10.92 TL (U3) Tj T* ET
 .082353 .184314 .25098 rg
 BT 1 0 0 1 117 429 Tm /F3+0 9.1 Tf 10.92 TL (1) Tj T* ET
 .082353 .184314 .25098 rg
-BT 1 0 0 1 178 429 Tm /F3+0 9.1 Tf 10.92 TL (MPX5010GP, 0\00110 kPa gauge, 5 V supply) Tj T* ET
+BT 1 0 0 1 178 429 Tm /F3+0 9.1 Tf 10.92 TL (XGZP6847A 5 V on sheet 4 or MPX5010GP on sheet 1) Tj T* ET
 .082353 .184314 .25098 rg
 BT 1 0 0 1 513 429 Tm /F3+0 9.1 Tf 10.92 TL (Use a tube and moisture trap on the pressure port.) Tj T* ET
 1 1 1 rg
@@ -1854,7 +1854,7 @@ BT 1 0 0 1 117 309 Tm /F3+0 9.1 Tf 10.92 TL (1 each) Tj T* ET
 .082353 .184314 .25098 rg
 BT 1 0 0 1 178 309 Tm /F3+0 9.1 Tf 10.92 TL (1 \003F / 10 nF, X7R ceramic, 16 V, \01110%) Tj T* ET
 .082353 .184314 .25098 rg
-BT 1 0 0 1 513 309 Tm /F3+0 9.1 Tf 10.92 TL (In parallel between U3 pins 3 and 2.) Tj T* ET
+BT 1 0 0 1 513 309 Tm /F3+0 9.1 Tf 10.92 TL (MPX only: across pins 3 and 2.) Tj T* ET
 1 1 1 rg
 1 1 1 RG
 1 w
@@ -1866,7 +1866,7 @@ BT 1 0 0 1 117 289 Tm /F3+0 9.1 Tf 10.92 TL (1) Tj T* ET
 .082353 .184314 .25098 rg
 BT 1 0 0 1 178 289 Tm /F3+0 9.1 Tf 10.92 TL (470 pF, C0G ceramic, 50 V, \0115%) Tj T* ET
 .082353 .184314 .25098 rg
-BT 1 0 0 1 513 289 Tm /F3+0 9.1 Tf 10.92 TL (From U3 pin 1 to pin 2 before R1.) Tj T* ET
+BT 1 0 0 1 513 289 Tm /F3+0 9.1 Tf 10.92 TL (MPX only: pin 1 to pin 2 before R1.) Tj T* ET
 .937255 .952941 .964706 rg
 .937255 .952941 .964706 RG
 1 w
@@ -1886,7 +1886,7 @@ BT 1 0 0 1 30 223 Tm /F2+0 11 Tf 13.2 TL (01    /    Before applying power) Tj T
 0 .411765 .341176 rg
 BT 1 0 0 1 425 223 Tm /F2+0 11 Tf 13.2 TL (02    /    Arduino and first play) Tj T* ET
 .082353 .184314 .25098 rg
-BT 1 0 0 1 30 202 Tm /F3+0 9.4 Tf 11.28 TL (Check ground continuity from U3 pin 2 and U2 GND to U1 GND.) Tj T* ET
+BT 1 0 0 1 30 202 Tm /F3+0 9.4 Tf 11.28 TL (Check ground continuity from sensor GND and U2 GND to U1 GND.) Tj T* ET
 .082353 .184314 .25098 rg
 BT 1 0 0 1 30 186 Tm /F3+0 9.4 Tf 11.28 TL (Check resistor values and all eight cathode stripes with USB unplugged.) Tj T* ET
 .082353 .184314 .25098 rg
@@ -1894,7 +1894,7 @@ BT 1 0 0 1 30 170 Tm /F3+0 9.4 Tf 11.28 TL (If you are testing a new divider, le
 .082353 .184314 .25098 rg
 BT 1 0 0 1 30 154 Tm /F3+0 9.4 Tf 11.28 TL (Power via USB and measure the divider junction relative to GND.) Tj T* ET
 .082353 .184314 .25098 rg
-BT 1 0 0 1 30 138 Tm /F3+0 9.4 Tf 11.28 TL (At rest, expect about 0.12 V nominal. Unplug USB before joining D0.) Tj T* ET
+BT 1 0 0 1 30 138 Tm /F3+0 9.4 Tf 11.28 TL (Rest: 0.30 V XGZP / 0.12 V MPX. Unplug before joining D0.) Tj T* ET
 .082353 .184314 .25098 rg
 BT 1 0 0 1 30 122 Tm /F3+0 9.4 Tf 11.28 TL (If the junction exceeds 3.3 V, stop and inspect the divider and ground.) Tj T* ET
 .082353 .184314 .25098 rg
@@ -1916,7 +1916,7 @@ n 30 73 782 33 re f*
 0 .411765 .341176 rg
 BT 1 0 0 1 40 92 Tm /F2+0 10 Tf 12 TL (If pressure stays at 4095 or 0, unplug USB. Check U3 pin order, ground, the divider and D0 before trying again.) Tj T* ET
 .082353 .184314 .25098 rg
-BT 1 0 0 1 40 79 Tm /F3+0 9 Tf 10.8 TL (Default onset is 193 and full breath is 963. Expect about 137 at rest with the 3.6 V ADC reference. Inputs must stay below 3.3 V.) Tj T* ET
+BT 1 0 0 1 40 79 Tm /F3+0 9 Tf 10.8 TL (ADC rest / onset / full: XGZP6847A 341 / 403 / 1467. MPX5010GP 137 / 193 / 963. Keep inputs below 3.3 V.) Tj T* ET
 .137255 .345098 .627451 rg
 BT 1 0 0 1 30 50 Tm /F2+0 9 Tf 10.8 TL (Seeed pinout) Tj T* ET
 .137255 .345098 .627451 rg
@@ -1931,39 +1931,92 @@ BT 1 0 0 1 522 50 Tm /F2+0 9 Tf 10.8 TL (Teensycorder \002 Michael Koopman) Tj T
 
 endstream
 endobj
+25 0 obj
+<<
+/Contents 26 0 R
+/MediaBox [ 0 0 842 595 ]
+/Resources <<
+/Font 27 0 R
+/ProcSet [ /PDF /Text /ImageB /ImageC /ImageI ]
+>>
+/Rotate 0
+/Trans <<
+>>
+/Type /Page
+/Parent 2 0 R
+>>
+endobj
+26 0 obj
+<<
+/Filter [ /ASCII85Decode /FlateDecode ]
+/Length 1444
+>>
+stream
+Gatm;D,91O&H88.0jd\egUm.Th8r0["]]"\8dgFBb:9;:A4_t705sJVj)8`]2!gqh&d9^*O2piS1Ub=V",d-&IFAY@nIiR+112)fCLE;r=J!EP),MI(8B$+885g0gI2=kI%ZEGQhHQ_?ohGYoV%kO?nGD>6A.J/%A0+OD1#Uq6;hQkUIBfEF`A&?<9]5\n$=@G0fcRHr%a.Y_JEG!@,KuY(/99)rBE)6%:n".#CQbf`Y%Ze&cB@lBR]L>*HA"e%'N,MDiV;LS>=2E#K7+t+YCU9KJM6'J@W<,Y^Fc<!Mg5`d"q(C@YC^QB<3*1C7S<M[_8Bh>ee%LW&o1`pmC$e#6ZKOdOu-sI^!GX&jUJ#2ST]8d<=-ouQF4O%,r%Rk3'7@UTHiAUKMB6,k+i&)73\M:lO$78)bqfJ6cVG1=@lDCekT\UT.s$)9S<"OgXLgWTa8$tNbhLPk%X8n/NlAXKcYE)AbktGe)3Dl+FT9>84[Xo>=h8:E>en:N#.-Z^d@>?1glc9cpZZiAMfi`46QodXMgsEgJ's%c4@?soAUh'%X=?pn4=Y4&/@0=irqoZ6M_k5D5^8U^dP=s"(R.KK(W<\1NtU^(+>Qs=i&B%P@]0P7G2t+Y([k>HQJL&^6?dr^)#dhZYUnCLq8#:!R<;EmlR5XE68!PJq[UHc,u+EA1DucWR0n[nh<64U3MFm`8gW4V]>HP5ZAfQl+g9r\4RjDCC6,tkj)DP\$/WU]Y&m[WZuJRebT'p'r#POU@BS0+36O]d1.sY.i]/T$K6&J>nq3sQbb/$bZ@s'f5gR(e6.toD,iNM/)d0R,b^86j&&$WUCs@Z+>aiSOHFK[!=Ps;4XEC0)crT(nmbX0Ug+\j)56OR^Yc[JU/]VU0mN3s7/!I(&"&LO-12)Yr#X6?=J/(nek<m3-S:8n"Q&fTB\-]:(XgnVY86.)5%iHd9%;V_-E,#__:I<Km[ZBW:Pa<]a.G%%*nobn8_irrU,a9%X>RL38fV;;[))k`q)i'hrb54\]ERpq\D.[)Y(q>B?KnjZ\Ytj$.Ls6+mf^`Pa7gD9I:j-V(mFW:S?4;8@p5./QF=4/9^!YW:CK$hEDAWHXXO]CSs"*t'&(LA(%%4+.bpD1U:+PjZ_KP9eQ#\R#b5PLj%tmg]O&ZF=`U-oY?B:qQk!@!^3:kM"<V#o<[;OBi(.Qi1];N5UIf@n.>JEqFFbUB[XPWE5:<=0Xh1=khkdQrEU3Y/gaVP>q%K(B<V9>.m8&Z:.Nj[[64$n-O#Z)IYC0RhQK&n.Ms&sTO<ffM@C$Sc,HULKY"l4Frrl,di;N83j4h6s)gpg@l8O5d>Q:^9;B#[1%&'a\H'o@!cSd<o?eI?XI3[ElDlJ0"ES,51UfDfR/\:(KS>B5F[hQs-$=82A\;e+C.BgnRq4l$b]KlK[Me<i=,:&.B$CIGHBnQT)s6c:$56~>
+endstream
+endobj
+27 0 obj
+<<
+/F1 28 0 R
+/F2 29 0 R
+>>
+endobj
+28 0 obj
+<<
+/BaseFont /Helvetica
+/Encoding /WinAnsiEncoding
+/Name /F1
+/Subtype /Type1
+/Type /Font
+>>
+endobj
+29 0 obj
+<<
+/BaseFont /Helvetica-Bold
+/Encoding /WinAnsiEncoding
+/Name /F2
+/Subtype /Type1
+/Type /Font
+>>
+endobj
 xref
-0 25
+0 30
 0000000000 65535 f 
 0000000015 00000 n 
-0000000118 00000 n 
-0000000191 00000 n 
-0000000240 00000 n 
-0000000429 00000 n 
-0000017253 00000 n 
-0000017309 00000 n 
-0000017416 00000 n 
-0000018579 00000 n 
-0000018833 00000 n 
-0000047352 00000 n 
-0000048128 00000 n 
-0000049263 00000 n 
-0000049506 00000 n 
-0000081108 00000 n 
-0000081881 00000 n 
-0000082072 00000 n 
-0000101664 00000 n 
-0000101902 00000 n 
-0000102099 00000 n 
-0000102336 00000 n 
-0000102543 00000 n 
-0000102750 00000 n 
-0000102973 00000 n 
+0000000121 00000 n 
+0000000201 00000 n 
+0000000250 00000 n 
+0000000439 00000 n 
+0000017318 00000 n 
+0000017374 00000 n 
+0000017481 00000 n 
+0000018644 00000 n 
+0000018898 00000 n 
+0000047417 00000 n 
+0000048193 00000 n 
+0000049328 00000 n 
+0000049571 00000 n 
+0000081173 00000 n 
+0000081946 00000 n 
+0000082137 00000 n 
+0000101729 00000 n 
+0000101967 00000 n 
+0000102164 00000 n 
+0000102401 00000 n 
+0000102608 00000 n 
+0000102815 00000 n 
+0000103038 00000 n 
+0000112738 00000 n 
+0000112930 00000 n 
+0000114467 00000 n 
+0000114511 00000 n 
+0000114619 00000 n 
 trailer
 <<
-/Size 25
+/Size 30
 /Root 3 0 R
 /Info 1 0 R
 >>
 startxref
-112702
+114732
 %%EOF

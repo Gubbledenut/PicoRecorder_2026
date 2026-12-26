@@ -2,7 +2,20 @@
 
 USB and Bluetooth MIDI recorder with three fingering profiles, touch or breath activation and nine switches. Use Configurator’s speaker button or an external MIDI instrument for sound. This build has no onboard playback.
 
-[Three-sheet schematic and component list](PicoRecorder-nRF52840-Plus-wiring.pdf) · [Main sketch](PicoRFplus_Recorder.ino)
+[Four-sheet schematic and component list](PicoRecorder-nRF52840-Plus-wiring.pdf) · [Main sketch](PicoRFplus_Recorder.ino)
+
+## Pressure sensor selection
+
+Set `PRESSURE_SENSOR` near the top of the main sketch before compiling. Use one sensor and one divider. Check the pin 1 marking before connecting power.
+
+| Selection | Sensor | +5 V | Ground | OUT | Rest / onset / full (ADC counts) |
+| --- | --- | --- | --- | --- | --- |
+| 2 (default) | XGZP6847A 5 V, 0–5 kPa, 0.5–4.5 V | 2 and 4 | 3 and 6 | 5 | 341 / 403 / 1467 |
+| 1 | MPX5010GP | 3 | 2 | 1 | 137 / 193 / 963 |
+
+Leave XGZP6847A pin 1 open. See sheet 4 for this module and sheet 1 for the MPX5010GP. Wire OUT through 10 kΩ to D0 and 15 kΩ from D0 to shared ground. Never connect OUT directly to D0.
+
+Settings saved by earlier RF Plus firmware are treated as MPX5010GP settings. Changing sensor type resets the two pressure thresholds to the selected defaults but keeps the other settings. Save adjusted thresholds in Configurator to retain them for this sensor.
 
 ## Default wiring • two four-button banks and a separate reset
 
@@ -25,11 +38,11 @@ Set `separateReset = false` before compiling for the original 3×3 switch wiring
 
 ### Original pin table
 
-Use USB power for the MPX5010GP. Connect its ground to the board ground and use the divider below. Keep all GPIO signals within 3.3 V.
+Use USB power for the selected sensor. Connect its ground to the board ground and use the divider below. Keep all GPIO signals within 3.3 V.
 
 | Connection | XIAO pad |
 | --- | --- |
-| MPX5010GP pin 1 via 10 kΩ, with 15 kΩ from ADC junction to GND | D0 / A0 |
+| Sensor OUT via 10 kΩ, with 15 kΩ from ADC junction to GND | D0 / A0 |
 | Matrix rows, diode cathodes (striped ends) | D1, D2, D3 |
 | MPR121 at 0x5A | D4 SDA, D5 SCL |
 | Matrix columns, internal pull-ups | D6, D7, D8 |
@@ -55,7 +68,7 @@ For each key connect column → normally open switch → diode anode → striped
 
 ## First test
 
-With the original Teensycorder profile, cover ELE0–ELE10 and leave the bell open for C4. Blow gently. The default onset is 193 and full breath is 963 on this board’s 12-bit scale with 3.6 V ADC reference. An idle value near 137 is nominal. A reading of 0 or a near-rail value inhibits new notes until a valid resting reading returns. If readings stay at 4095 unplug and inspect the divider and sensor ground.
+With the original Teensycorder profile, cover ELE0–ELE10 and leave the bell open for C4. Blow gently. Check the idle reading against the sensor table above. A reading of 0 or a near-rail value inhibits new notes until a valid resting reading returns. If readings stay at 4095 unplug and inspect the divider and sensor ground.
 
 ## Latency and contact filtering
 

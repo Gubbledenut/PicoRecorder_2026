@@ -11,6 +11,11 @@
  * Seeed nRF52 Boards 1.1.13, S140 7.3.0. See README.md for libraries.
  * Open Wiring.h in the Arduino tab list for wiring and switch assignments.
  */
+// Select before compiling. Both sensors require the divider in Wiring.h.
+// 2 = XGZP6847A, 5 V, 0-5 kPa, 0.5-4.5 V output (default).
+// 1 = MPX5010GP, 5 V, 0-10 kPa. Use Touch in Configurator if no sensor.
+#define PRESSURE_SENSOR 2
+
 #include <Arduino.h>
 #if !defined(ARDUINO_Seeed_XIAO_nRF52840_Plus)
 #error "Select Seeed XIAO nRF52840 Plus in Seeed nRF52 Boards."
@@ -67,10 +72,17 @@ Adafruit_MPR121 cap = Adafruit_MPR121();
 #define I2C_SDA_PIN D4
 #define I2C_SCL_PIN D5
 
-// --- Pressure Sensor Setup (MPX5010GP via 10k/15k Divider) ---
+// 12-bit ADC with a 3.6 V reference. Pico 2 W thresholds scaled by 3.3/3.6.
 #define PRESSURE_PIN A0
-int BREATH_THRESHOLD = 193; // ~0.17V after divider (just above ~137 zero-breath baseline)
-int BREATH_MAX       = 963;// ~0.85V after divider (~2.6 kPa strong blow; adjust to taste)
+#if PRESSURE_SENSOR == 2
+constexpr int defaultOnset = 403, defaultFull = 1467;
+#elif PRESSURE_SENSOR == 1
+constexpr int defaultOnset = 193, defaultFull = 963;
+#else
+#error "Choose PRESSURE_SENSOR 1 (MPX5010GP) or 2 (XGZP6847A)"
+#endif
+int BREATH_THRESHOLD = defaultOnset;
+int BREATH_MAX = defaultFull;
 const int SMOOTH_SAMPLES   = 3;
 int breathReadings[SMOOTH_SAMPLES];
 int readIndex = 0;
@@ -318,12 +330,16 @@ bool mountStorage() {
   for(size_t i=0;i<7*4096/4;i++) if(flash[i]!=UINT32_MAX) return false;
   return InternalFS.format() && InternalFS.Adafruit_LittleFS::begin();
 }
+// Only the local file gains a sensor byte. Legacy files were MPX5010GP.
+constexpr size_t recordSize = 20;
 bool readRecord(const char *path,uint8_t *bytes) {
   if(!storageReady) return false;
   File f(InternalFS);
   if(!f.open(path,FILE_O_READ)) return false;
   const size_t n=f.size();
-  bool ok=(n==12 || n==19) && f.read(bytes,n)==n && (bytes[1]==12 ? n==19 : n==12);
+  bytes[19] = 1;
+  bool ok = (n==12 || n==19 || n==recordSize) && f.read(bytes,n)==n &&
+            (bytes[1]==12 ? n>=19 : n==12);
   f.close();
   return ok;
 }
@@ -331,10 +347,10 @@ bool saveRecord(const uint8_t *data) {
   if(!storageReady) return false;
   File f(InternalFS);
   if(!f.open("/rec.tmp",FILE_O_WRITE)) return false;
-  bool ok=f.truncate(0) && f.seek(0) && f.write(data,19)==19;
+  bool ok=f.truncate(0) && f.seek(0) && f.write(data,recordSize)==recordSize;
   f.flush(); f.close();
-  uint8_t check[19]={};
-  return ok && readRecord("/rec.tmp",check) && !memcmp(data,check,19)
+  uint8_t check[recordSize]={};
+  return ok && readRecord("/rec.tmp",check) && !memcmp(data,check,recordSize)
     && InternalFS.rename("/rec.tmp","/rec.bin");
 }
 
@@ -532,7 +548,8 @@ void processFrame(const uint8_t *d, size_t length, bool ble) {
         applyConfig(d+11);
         if (d[10]==12) memcpy(auxExtra,d+22,6);
         if (cmd==33) {
-          uint8_t storage[19]={'P',12};
+          uint8_t storage[recordSize]={'P',12};
+          storage[19]=PRESSURE_SENSOR;
           memcpy(storage+2,d+11,10);
           storage[12]=touchOnly;
           memcpy(storage+13,auxExtra,6);
@@ -597,12 +614,17 @@ void setup() {
   delay(500);
   TinyUSBDevice.attach();
   storageReady=mountStorage();
-  uint8_t saved[19]={};
+  uint8_t saved[recordSize]={};
   if(readRecord("/rec.bin",saved) && saved[0]=='P' && (saved[1]==9 || saved[1]==11 ||
       (saved[1]==12 && saved[12]<=1 && validExtra(saved+13))) && validConfig(saved+2,saved[1]==12)) {
     touchOnly = saved[1]==12 ? saved[12]!=0 : saved[1]==11;
     if (saved[1]==12) memcpy(auxExtra,saved+13,6);
     applyConfig(saved+2);
+    // Retain the profile, controls and latency when changing sensors.
+    if (saved[19] != PRESSURE_SENSOR) {
+      BREATH_THRESHOLD = defaultOnset;
+      BREATH_MAX = defaultFull;
+    }
   }
   if(storageReady) startBleMidi();
   else Serial.println("Storage unavailable: MIDI via USB only");
@@ -896,7 +918,7 @@ void scanRecorder() {
     return;
   }
   if (gateOpen) {
-    // Map divided MPX5010GP reading to MIDI CC2 (Breath) & Note Velocity
+    // Map divided sensor reading to MIDI CC2 (Breath) & Note Velocity
     int constrainedPressure = constrain(pressure, BREATH_THRESHOLD, BREATH_MAX);
     int breathCC = touchOnly ? 100 : map(constrainedPressure, BREATH_THRESHOLD, BREATH_MAX, 1, 127);
 
