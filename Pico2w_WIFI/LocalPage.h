@@ -23,8 +23,7 @@ input[type=range]{width:100%;accent-color:#88e9bc;padding:0}</style></head><body
 <details open><summary>Traverso audio</summary>
 <p class="row"><button type="button" id="speaker" aria-pressed="false">🔇 Speaker muted</button><small id="soundInfo">Tap to play on this device.</small></p>
 <label>Master volume <output id="masterPct"></output><input id="master" type="range" value="70"></label>
-<label>Drone level <output id="droneLevelPct"></output><input id="droneLevel" type="range" value="35"></label>
-<small>Use a Drone Hold switch to start or stop the drone.<br>Traverso samples · Itai Weissman / Dgtal Revival</small></details>
+<small>Traverso samples · Itai Weissman / Dgtal Revival</small></details>
 <form id="editor"><details open><summary>Playing settings</summary><div class="grid" id="play"></div></details>
 <details><summary>Programmable switches</summary><div class="grid" id="switches"></div></details>
 <details><summary>Wireless at startup</summary><p>USB MIDI stays on. Save and power cycle to switch wireless mode.</p>
@@ -81,12 +80,13 @@ function mix(){
   if(!frame)return;
   const [note,cc,drone,touch,lo,hi]=frame,m=el("master").value/100;
   voice(0,note,1.62*m*(cc/127)**(touch?1:.4),((hi<<7)+lo-8192)/4096);
-  voice(1,drone,.7*m*el("droneLevel").value/100,0);
+  voice(1,drone,.7*m*.35,0);
 }
-for(const id of ["master","droneLevel"]){
-  el(id).oninput=()=>{el(id+"Pct").textContent=el(id).value+"%";mix()};
-  el(id).oninput();
-}
+el("master").oninput=()=>{
+  el("masterPct").textContent=el("master").value+"%";
+  mix();
+};
+el("master").oninput();
 function mute(reason){
   ++run;clearTimeout(watch);
   const ws=link;link=frame=null;

@@ -10,7 +10,7 @@ Open [Pico2w_WIFI.ino](Pico2w_WIFI.ino) in Arduino IDE. Keep the entire folder t
 4. Check the note, pressure, switch and pad indicators. Release the pads and switches, stop blowing and turn off drone and glide before changing settings. **Apply** lasts until restart. **Save as default** stores the form. **Reload** discards local edits and rereads the device.
 
 5. Tap **Speaker muted** to enable Traverso on your phone. The browser loads six samples from the recorder and plays note, breath, bend and drone changes received over a local WebSocket on port 81. No DAC or internet connection is required. Keep the tab visible. Tap again after a disconnect or switching apps.
-6. Adjust master and drone volume on the page. These sliders affect this browser only. Assign Drone Hold to a switch to start and stop the drone. Mute other MIDI players to avoid doubling. Wireless latency depends on the phone and network.
+6. Master volume controls playback in this browser only. The drone follows master volume at a fixed mix. Assign Drone Hold to a switch to start and stop the drone. Mute other MIDI players to avoid doubling. Wireless latency depends on the phone and network.
 
 Configurator identifies this sketch as **Pico 2w wifi**. USB MIDI and the optional wired DAC remain available. Close the page or select Off for minimum network traffic. Any client with the password can change settings, so keep it private.
 
