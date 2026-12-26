@@ -1,8 +1,8 @@
-# PicoRecorder Audio v14.1 • XIAO nRF52840 Plus
+# PicoRFplus_Recorder v15.11 • XIAO nRF52840 Plus
 
-A standalone MIDI Baroque recorder derived from Picocorder V11. The three fingering profiles, pressure gate and nine controls are from the recorder. No chanter firmware, sample player board, keypad expander, SD card or computer is needed for local sound.
+USB and Bluetooth MIDI recorder with three fingering profiles, touch or breath activation and nine switches. Use Configurator’s speaker button or an external MIDI instrument for sound. This build has no onboard playback.
 
-[Four-sheet schematic and component list](PicoRecorder-nRF52840-Plus-wiring.pdf) · [Main sketch](PicoRFplus_Recorder.ino)
+[Three-sheet schematic and component list](PicoRecorder-nRF52840-Plus-wiring.pdf) · [Main sketch](PicoRFplus_Recorder.ino)
 
 ## Default wiring • two four-button banks and a separate reset
 
@@ -25,17 +25,17 @@ Set `separateReset = false` before compiling for the original 3×3 switch wiring
 
 ### Original pin table
 
-Use the **Seeed XIAO nRF52840 Plus** with the extra D11–D13 pads. Use USB power for this design. The MPX5010GP and DAC VIN use USB 5 V. Do not put 5 V on a GPIO. The pressure divider and a shared ground are essential. A battery alone does not provide this design’s 5 V rail.
+Use USB power for the MPX5010GP. Connect its ground to the board ground and use the divider below. Keep all GPIO signals within 3.3 V.
 
 | Connection | XIAO pad |
 | --- | --- |
 | MPX5010GP pin 1 via 10 kΩ, with 15 kΩ from ADC junction to GND | D0 / A0 |
 | Matrix rows, diode cathodes (striped ends) | D1, D2, D3 |
-| MPR121 at 0x5A and TLV320DAC3100 at 0x18 | D4 SDA, D5 SCL |
+| MPR121 at 0x5A | D4 SDA, D5 SCL |
 | Matrix columns, internal pull-ups | D6, D7, D8 |
-| DAC reset | D9 |
+| Spare | D9 |
 | Spare | D10 |
-| DAC DIN, BCK, WSEL respectively | D11, D12, D13 |
+| Spare | D11, D12, D13 |
 
 For each key connect column → normally open switch → diode anode → striped cathode → row. Do not common the switch terminals to ground. Use one BAT85S per key or substitute 1N4148.
 
@@ -48,35 +48,36 @@ For each key connect column → normally open switch → diode anode → striped
 ## Arduino IDE
 
 1. Keep the entire sketch folder together. Install **Seeed nRF52 Boards 1.1.13** and select **Seeed XIAO nRF52840 Plus**, SoftDevice **S140 7.3.0**. Use the non-mbed core.
-2. Install Adafruit TinyUSB Library 3.8.1, Adafruit MPR121 1.2.1, Adafruit BusIO 1.17.4 and Adafruit TLV320 I2S 1.0.1. Bluefruit, Wire and InternalFileSystem come with the core. No external OpenPipe library is required.
-3. Open the .ino. The default is headphones with the speaker amplifier off. Start with headphones off your ears. The DAC digital level is set to −24 dB. Change DAC_LEVEL_DB in the sketch to adjust it.
-4. For a speaker, set SPEAKER_OUTPUT to true before compiling. Connect an 8 Ω, 3 W speaker between SPK+ and SPK− only, with adequate 5 V supply current. Never connect a speaker output to ground. Use one output mode at a time.
-5. Upload via USB. Keep fingers clear and pressure at rest for three seconds. The firmware waits for the MPR121. If the DAC is absent or fails setup, MIDI remains available. Serial diagnostics use 115200 baud. If a port disappears, double-tap reset for the bootloader.
+2. Install Adafruit TinyUSB Library 3.8.1, Adafruit MPR121 1.2.1 and Adafruit BusIO 1.17.4. Bluefruit, Wire and InternalFileSystem come with the core.
+3. Open PicoRFplus_Recorder.ino with its companion files in the same directory.
+4. Upload via USB. Leave the touch pads clear and the breath sensor at rest for three seconds.
+5. Select PicoRecorder nRF in Configurator. Enable Speaker for browser playback. USB configuration remains available without an MPR121.
 
 ## First test
 
 With the original Teensycorder profile, cover ELE0–ELE10 and leave the bell open for C4. Blow gently. The default onset is 193 and full breath is 963 on this board’s 12-bit scale with 3.6 V ADC reference. An idle value near 137 is nominal. A reading of 0 or a near-rail value inhibits new notes until a valid resting reading returns. If readings stay at 4095 unplug and inspect the divider and sensor ground.
 
-Local audio is a single breath-controlled Traverso voice. The audio engine resamples the 44.1 kHz recordings to the nRF I²S clock (4 MHz / 96), including pitch corrections for the B-flat and C loops. There is no local drone. Aux pitch bend, modulation, sustain, portamento, program and drone messages are for MIDI receivers. MIDI output uses channel 1. The reset button resets transposition and recalibrates touch.
+## Latency and contact filtering
 
-USB and BLE MIDI advertise PicoRecorder nRF. The recorder preserves the PC9 settings and PC10 button-monitor packets for the OpenPipe browser configurator. The existing interface may identify the device as Picocorder or Pico 2 W and show the older GP12/GP13 labels. Use the matrix on sheet 2. Browser volume affects browser playback only. Leave the browser speaker muted to hear just the hardware DAC. Saved values use a dedicated /rec.bin record. If the internal filesystem cannot be safely mounted, USB and local audio remain available but BLE and save are disabled.
+Choose 32, 48, 64, 128 or 256 sample equivalents at 44.1 kHz in Configurator. These set pitch settling time only. The factory setting is 64 (1.45 ms) with a 30 ms transition hold. Pad scanning, filtering, MIDI transport and audio playback add time.
+
+Existing saved delays migrate to the same presets as Pico 2 W. A saved 4 ms setting maps to 128. Choose 64 and save as startup to use the factory timing. The filter rejects short contact losses, including on hole 2 alone in Touch mode. Breath release still closes the gate directly.
+
+USB and BLE MIDI use channel 1. Saved settings use /rec.bin. If storage is unavailable, the recorder continues with USB MIDI only.
 
 ## Verification and credits
 
-Built and linked for the board above. Software checks covered both fingering tables, BLE SysEx encoding, tuning and audio release. Physical I²S output, BLE, USB, flash persistence, levels and button operation still need a bench test. No UF2 included.
+Test physical pad response, USB and Bluetooth playback on the assembled recorder.
 
-Original [Teensycorder](https://www.koopinstruments.com/instrument-projects/teensycorder) © 2020 Michael Koopman, KOOP Instruments, GPL-3.0-or-later. See LICENSE. The BLE transport and DAC setup draw on David Jacobs’s OpenPipe 2026 and the work of Xulio Coira / OpenPipe Labs.
+Original [Teensycorder](https://www.koopinstruments.com/instrument-projects/teensycorder) © 2020 Michael Koopman, KOOP Instruments, GPL-3.0-or-later. See LICENSE. The BLE transport draws on David Jacobs’s OpenPipe 2026 and the work of Xulio Coira / OpenPipe Labs.
 
 Designed & Developed by OpenPipe (www.openpipe.cc).
 
-Traverso (ca. 1740) recordings by Itai Weissman, [Dgtal Revival](https://www.dgtalrevival.com/), from the supplied OpenPipe project. Preserve the original credit and check recording permissions before redistribution.
-
-[Board pinout](https://wiki.seeedstudio.com/XIAO_BLE/) · [Adafruit DAC](https://learn.adafruit.com/adafruit-tlv320dac3100-i2s-dac/pinouts)
+[Board pinout](https://wiki.seeedstudio.com/XIAO_BLE/)
 
 ## Play mode
 
 In Configurator 26.2.34, use the play mode selector under **Connection**. Choose **Breath** for pressure-controlled playing (default) or **Touch** for a fixed velocity and CC2 of 100 without blowing. Release all pads to stop in Touch mode. Release the pads, stop blowing and turn off drone and portamento before changing settings. **Apply** lasts until restart. **Set as default** stores the mode with the other applied settings.
-
 
 ## Single Hole Recorder in v14
 

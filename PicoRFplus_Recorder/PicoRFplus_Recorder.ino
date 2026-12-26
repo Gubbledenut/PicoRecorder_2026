@@ -1,5 +1,5 @@
 /*
- * PicoRFplus_Recorder v14.1 | Seeed XIAO nRF52840 Plus | USB MIDI + BLE MIDI + Traverso
+ * PicoRFplus_Recorder v15.11 | Seeed XIAO nRF52840 Plus | USB MIDI + BLE MIDI
  * Adapted from Picocorder v11. OpenPipe PC9 settings, PC10 monitor and PC11 play mode.
  * Original Teensycorder © 2020 Michael Koopman, KOOP Instruments
  * https://www.koopinstruments.com/instrument-projects/teensycorder
@@ -21,12 +21,8 @@
 #include <Adafruit_LittleFS.h>
 #include <InternalFileSystem.h>
 #include "BleMidi.h"
-#include "RecorderAudio.h"
 
-// Set true only for a speaker connected across SPK+ and SPK- with 5 V VIN.
-constexpr bool SPEAKER_OUTPUT = false;
-constexpr int DAC_LEVEL_DB = -24; // Start quietly. Valid range here is -60 to -6 dB.
-static_assert(DAC_LEVEL_DB >= -60 && DAC_LEVEL_DB <= -6, "Check DAC level");
+
 
 // ============================================================================
 // CUSTOM AUXILIARY BUTTON CONFIGURATION (SW7 & SW8)
@@ -81,7 +77,7 @@ int readIndex = 0;
 long breathTotal = 0;
 
 // Set separateReset to false for legacy 3x3 wiring. See Wiring.h.
-constexpr char firmwareVersion[] = "XIAO nRF52840 Plus recorder v14.1";
+constexpr char firmwareVersion[] = "XIAO nRF52840 Plus recorder v15.11";
 constexpr bool separateReset = true;
 // Row-major switch IDs also define the bit order in the OpenPipe monitor.
 enum ButtonId {
@@ -344,9 +340,66 @@ bool saveRecord(const uint8_t *data) {
 
 // Keep hands clear while the MPR121 establishes its baseline.
 bool touchOnly = false;  // PC9 and factory defaults use breath.
-int touchLevel=5, settleMs=4, graceMs=30, profile=1;
+// Fingering time equivalents at 44.1 kHz. These are timing presets, not audio buffers.
+constexpr int sampleCounts[]={32,48,64,128,256};
+constexpr int legacyMs[]={1,1,2,3,6};
+constexpr uint32_t responseUs(int i){return (sampleCounts[i]*1000000u+22050u)/44100u;}
+int responseIndex=2;
+// Tags 64..68 distinguish presets from legacy 0..30 ms values.
+int decodeResponse(int v){
+  if(v>=64 && v<=68)return v-64;
+  return v==0?0:v==1?1:v==2?2:v<=4?3:4;
+}
+int touchLevel=5, graceMs=30, profile=1;
 int rest[12], drops[12];
 uint16_t activePads = 0;
+
+struct TouchFilter {
+  uint8_t count[12] = {};
+  uint32_t lowSince[12] = {};
+  uint32_t lastGood = 0;
+  bool valid = false;
+
+  uint16_t update(uint16_t mask, const int *signal, int threshold, uint32_t now) {
+    lastGood=now;
+    valid=true;
+    // In Touch mode loss of the last contact bypasses the note filter.
+    // Dropping one of T + 1 can also create a valid neighbouring note.
+    // Time these lifts from the first low scan, independent of I2C speed.
+    const bool sparse = touchOnly && isBlowing && mask && !(mask & ~0x000f);
+    for(int i=0;i<12;i++){
+      const uint16_t bit=1u<<i;
+      const int level=signal[i];
+      if(mask & bit){
+        // A clean lift takes two low scans. Allow marginal contacts
+        // more recovery time, but always release on sustained low input.
+        if(level>threshold-2) count[i]=0;
+        else {
+          if (!count[i]) lowSince[i]=now;
+          if (count[i]<4) ++count[i];
+          const bool clean = level<=threshold-4 || level<=0;
+          const uint32_t guardUs = sparse ? (clean ? 7000u : 11000u) : 0u;
+          if (count[i] >= (clean ? 2 : 4) && uint32_t(now-lowSince[i]) >= guardUs) {
+            mask &= ~bit;
+            count[i]=0;
+          }
+        }
+      }else if(level<threshold) count[i]=0;
+      else if(level>=threshold+3 || ++count[i]>=2){
+        mask |= bit;
+        count[i]=0;
+      }
+    }
+    return mask;
+  }
+
+  uint16_t failed(uint16_t mask,uint32_t now){
+    if(valid && uint32_t(now-lastGood)<6000u) return mask;
+    *this=TouchFilter{};
+    return 0;
+  }
+};
+TouchFilter padFilter;
 
 int padSignal(uint8_t i) {
   return (int)cap.baselineData(i) - (int)cap.filteredData(i);
@@ -366,15 +419,14 @@ uint16_t readPads() {
   if (!readBlock(MPR121_FILTDATA_0L, filtered, 24) ||
       !readBlock(MPR121_BASELINE_0, baseline, 12)) {
     Wire.setClock(100000); // Fall back for longer wiring.
-    activePads = 0;
-    return 0;
+    activePads=padFilter.failed(activePads,micros());
+    return activePads;
   }
   for (int i = 0; i < 12; ++i) {
     int value = filtered[2*i] | (filtered[2*i+1] << 8);
     drops[i] = (baseline[i] << 2) - value - rest[i];
-    if (drops[i] >= touchLevel) activePads |= (1u << i);
-    else if (drops[i] <= touchLevel - 2) activePads &= ~(1u << i);
   }
+  activePads=padFilter.update(activePads,drops,touchLevel,micros());
   return activePads;
 }
 
@@ -400,6 +452,7 @@ void calibrateTouchPads() {
   breathArmed = false;
   restSamples = 0;
   padsReady = false;
+  padFilter = TouchFilter{};
   activePads = 0;
   isBlowing = false;
   if (!cap.begin(0x5A, &Wire, 5, 3)) return;
@@ -427,11 +480,12 @@ bool validExtra(const uint8_t *p) {
 bool validConfig(const uint8_t *p, bool extended) {
   return p[0]<=2 && p[1]>=3 && p[1]<=40 && unpack14(p+2)>=1 &&
     unpack14(p+2)<unpack14(p+4) && unpack14(p+4)<=3739 &&
-    p[6]<=30 && p[7]>=p[6]+4 && p[7]<=120 && p[8]<=(extended?10:8) && p[9]<=(extended?10:8);
+    (p[6]<=30 || (p[6]>=64 && p[6]<=68)) && p[7]>=(p[6]<=30?p[6]:legacyMs[p[6]-64])+4 && p[7]<=120 && p[8]<=(extended?10:8) && p[9]<=(extended?10:8);
 }
 void applyConfig(const uint8_t *p) {
   profile=p[0]; touchLevel=p[1]; BREATH_THRESHOLD=unpack14(p+2);
-  BREATH_MAX=unpack14(p+4); settleMs=p[6]; graceMs=p[7];
+  BREATH_MAX=unpack14(p+4); responseIndex=decodeResponse(p[6]);
+  graceMs=max(int(p[7]),legacyMs[responseIndex]+4);
   AUX1_MODE=p[8]; AUX2_MODE=p[9];
 }
 
@@ -458,7 +512,7 @@ void processFrame(const uint8_t *d, size_t length, bool ble) {
     uint8_t cmd=d[6], result=0;
     // GET 7 returns only the firmware version. PC9 settings stay unchanged.
     if (cmd==1 && length==10 && d[8]==7) {
-      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,14,1,0xf7};
+      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,15,11,0xf7};
       replyFrame(ble,info,sizeof(info));
       return;
     }
@@ -488,7 +542,7 @@ void processFrame(const uint8_t *d, size_t length, bool ble) {
     } else return;
     uint8_t reply[27]={0xf0,0x7d,0x4f,0x50,0x26,1,uint8_t(cmd|64),d[7],'P','C',9,result};
     int values[]={profile,touchLevel,BREATH_THRESHOLD&127,BREATH_THRESHOLD>>7,
-      BREATH_MAX&127,BREATH_MAX>>7,settleMs,graceMs,AUX1_MODE,AUX2_MODE,
+      BREATH_MAX&127,BREATH_MAX>>7,legacyMs[responseIndex],graceMs,AUX1_MODE,AUX2_MODE,
       activePads&127,activePads>>7,lastPressure&127,lastPressure>>7};
     for(int i=0;i<14;i++) reply[i+12]=values[i];
     reply[26]=0xf7;
@@ -501,7 +555,7 @@ void processFrame(const uint8_t *d, size_t length, bool ble) {
       const uint8_t state[] = {0xf0,0x7d,0x4f,0x50,0x26,1,98,reply[7],'P','C',10,
         uint8_t(buttons & 127), uint8_t(buttons >> 7),
         uint8_t(offset & 127), uint8_t(offset >> 7), midiChannel, currentProgram,
-        uint8_t(portamentoOn | (droneActive << 1) | 4 | (touchOnly ? 8 : 0)), 0xf7};
+        uint8_t(portamentoOn | (droneActive << 1) | 4 | (touchOnly ? 8 : 0) | ((responseIndex+1)<<4)), 0xf7};
       replyFrame(ble,state,sizeof(state));
       const uint8_t extra[]={0xf0,0x7d,0x4f,0x50,0x26,1,99,reply[7],'P','C',12,
         auxExtra[0],auxExtra[1],auxExtra[2],auxExtra[3],auxExtra[4],auxExtra[5],0xf7};
@@ -568,8 +622,6 @@ void setup() {
   Wire.begin();
   calibrateTouchPads();
   if (Serial) Serial.println(firmwareVersion);
-  if (!beginRecorderAudio(SPEAKER_OUTPUT,DAC_LEVEL_DB))
-    Serial.println("DAC missing or setup failed. MIDI remains available.");
 }
 
 int getSmoothedPressure() {
@@ -738,7 +790,6 @@ void handleButtons() {
         case BTN_META:
           midiPanic();
           transpose = 0;
-          setRecorderAudio(-1,0); // The DMA engine keeps running during calibration.
           calibrateTouchPads();
           recordedButtonPress(i); // Show reset after the blocking calibration.
           break;
@@ -751,17 +802,38 @@ void handleButtons() {
 }
 
 // Require a new pitch to settle briefly. Breath release bypasses this filter.
-int settledNote(int note, unsigned long now) {
+int settledNote(int note, uint32_t now) {
   static int candidate = -1;
-  static unsigned long since = 0;
+  static uint32_t since = 0;
   if (candidate != note) {
     candidate = note;
     since = now;
   }
-  return now - since >= settleMs ? candidate : -1;
+  // Recovery of the sounding note is not a new attack. Refresh its
+  // hold timer immediately even if a neighbouring pad keeps bouncing.
+  if (note >= 0 && note == currentNote && isBlowing) return note;
+  return uint32_t(now - since) >= responseUs(responseIndex) ? candidate : -1;
 }
 
 constexpr bool ENABLE_PAD_LOG = false;
+
+// Only bridge all-open dropouts after a sounding hole-2-only note.
+// Keep the reported pad mask real and let a new fingering through immediately.
+struct LastContact {
+  bool armed = false;
+  uint32_t lastSeen = 0;
+  bool open(uint16_t pads, bool sounding, bool valid, uint32_t now) {
+    if (!valid || !sounding) armed = false;
+    if (pads) {
+      armed = valid && pads == F2;
+      lastSeen = now;
+      return true;
+    }
+    if (armed && uint32_t(now - lastSeen) < 15000u) return true;
+    armed = false;
+    return false;
+  }
+};
 
 void scanRecorder() {
   serviceMidi();
@@ -774,7 +846,7 @@ void scanRecorder() {
   }
 
   static unsigned long scanStart = 0;
-  if (micros() - scanStart < 1200) return;
+  if (micros() - scanStart < 1000) return;
   scanStart = micros();
   handleButtons();
 
@@ -793,7 +865,7 @@ void scanRecorder() {
   }
   int pressure = lastPressure = getSmoothedPressure();
   uint16_t touched = readPads();
-  int matched = settledNote(lookupNote(touched), millis());
+  int matched = settledNote(lookupNote(touched), micros());
   static unsigned long lastReport = 0;
   if (ENABLE_PAD_LOG && Serial && millis() - lastReport >= 250) {
     lastReport = millis();
@@ -816,7 +888,9 @@ void scanRecorder() {
     Serial.println();
   }
 
-  const bool gateOpen = touchOnly ? touched != 0 : breathGate(pressure);
+  static LastContact contact;
+  const bool touchGate = contact.open(touched, isBlowing, touchOnly && padFilter.valid, micros());
+  const bool gateOpen = touchOnly ? touchGate : breathGate(pressure);
   if (panicMuted) {
     if (!panicHeld && !gateOpen) panicMuted = false;
     return;
@@ -880,5 +954,4 @@ void scanRecorder() {
 
 void loop() {
   scanRecorder();
-  setRecorderAudio(currentNote, isBlowing ? lastCC2 : 0);
 }

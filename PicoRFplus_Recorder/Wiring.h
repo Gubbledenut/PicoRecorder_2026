@@ -1,9 +1,9 @@
 #pragma once
 /*
- * PicoRFplus_Recorder v14.1 | Wiring reference only
+ * PicoRFplus_Recorder v15.11 | Wiring reference only
  * Set options in PicoRFplus_Recorder.ino. Use USB power and common ground.
- * D0 breath via 10k / 15k divider. D4/D5 I2C for MPR121 and TLV320DAC3100.
- * D9 DAC reset, D11 data, D12 BCLK, D13 word select.
+ * D0 breath via 10k / 15k divider. D4/D5 I2C for MPR121.
+ * D9 and D11-D13 unused. USB and BLE MIDI only.
  * Default rows D1/D2 (left), D3/D8 (right). Shared columns D6/D7.
  * Reset/recalibrate: normally open switch from D10 to GND, no diode.
  * Each column -> NO switch -> diode anode -> striped cathode -> row.
@@ -38,5 +38,4 @@
  *
  * Legacy separateReset = false: rows D1/D2/D3, columns D6/D7/D8.
  * SW1 to SW9 in row order, nine diodes. Leave D10 open. See README.md.
- * DAC VIN to USB 5 V, GND common. MPR121 0x5A and DAC 0x18 share I2C.
  */
