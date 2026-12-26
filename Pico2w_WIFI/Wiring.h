@@ -1,0 +1,76 @@
+#pragma once
+/*
+ * Pico2w_WIFI | Wiring reference only
+ * Edit build options in Pico2w_WIFI.ino. P numbers are physical Pico pins.
+ * Power off before wiring. GPIO is 3.3 V only. Use common ground.
+ *
+ * COMPLETE PINOUT REFERENCE
+ * ============================================================================
+ *
+ * 1. MPR121 CAPACITIVE TOUCH SENSOR -> RASPBERRY PI PICO 2 W
+ *    ------------------------------------------------------
+ *    MPR121 VCC / 3.3V  --->  Pico 3V3 (OUT)   [Physical Pin 36]
+ *    MPR121 GND         --->  Pico GND         [Physical Pin 38]
+ *    MPR121 SDA         --->  Pico GP4 (I2C0)  [Physical Pin 6]
+ *    MPR121 SCL         --->  Pico GP5 (I2C0)  [Physical Pin 7]
+ *    MPR121 ADDR        --->  Leave Unconnected (Defaults to 0x5A)
+ *
+ *    MPR121 ELECTRODE CHANNELS -> BRASS TOUCH FASTENERS (Top-to-Bottom Order)
+ *    ------------------------------------------------------------------------
+ *    ELE0  --->  Thumb Left (Rear Thumb - Left/Half-Hole)
+ *    ELE1  --->  Thumb Right (Rear Thumb - Right/Main Hole)
+ *    ELE2  --->  Finger 1 (Left Index)
+ *    ELE3  --->  Finger 2 (Left Middle)
+ *    ELE4  --->  Finger 3 (Left Ring)
+ *    ELE5  --->  Finger 4 (Right Index)
+ *    ELE6  --->  Finger 5 (Right Middle)
+ *    ELE7  --->  Finger 6 Left (Right Ring - Left Hole)
+ *    ELE8  --->  Finger 6 Right (Right Ring - Right Hole)
+ *    ELE9  --->  Finger 7 Left (Right Pinky - Left Hole)
+ *    ELE10 --->  Finger 7 Right (Right Pinky - Right Hole)
+ *    ELE11 --->  Finger 8 Bell (Bell Hole Key)
+ *
+ * 2. PRESSURE SENSOR -> RASPBERRY PI PICO 2 W
+ *    XGZP6847A 5 V module: leave 1 open, 2+4 to VBUS, 3+6 to AGND.
+ *    Pin 5 OUT via 10k to GP26, with 15k from GP26 to AGND.
+ *    MPX5010GP only:
+ *    ------------------------------------------------------
+ *    (Facing sensor port, pins down, Pin 1 has the notch on the left)
+ *    Pin 1 (Vout)  --->  [10k Resistor] ---> Pico GP26 (ADC0) [Physical Pin 31]
+ *                                            + [15k Resistor] ---> Pico GND
+ *    Pin 2 (GND)   --->  Pico GND         [Physical Pin 33]
+ *    Pin 3 (Vs)    --->  Pico VBUS (5V)   [Physical Pin 40]
+ *    Pins 4, 5, 6  --->  Leave Unconnected (Do NOT ground or tie to 5V)
+ *
+ * 3. MOMENTARY PUSH BUTTONS -> RASPBERRY PI PICO 2 W (All use INPUT_PULLUP)
+ *    ------------------------------------------------------
+ *    Common Ground Lug   --->  Pico GND   [Physical Pin 8]
+ *    Upper Set - Top L   --->  Pico GP6   [Physical Pin 9]   (Octave +1)
+ *    Upper Set - Top R   --->  Pico GP7   [Physical Pin 10]  (Octave -1)
+ *    Upper Set - Bot L   --->  Pico GP8   [Physical Pin 11]  (Semitone +1)
+ *    Upper Set - Bot R   --->  Pico GP9   [Physical Pin 12]  (Semitone -1)
+ *    Lower Set - Top L   --->  Pico GP10  [Physical Pin 14]  (SW5 programmable)
+ *    Lower Set - Top R   --->  Pico GP11  [Physical Pin 15]  (SW6 programmable)
+ *    Lower Set - Bot L   --->  Pico GP12  [Physical Pin 16]  (SW7 programmable)
+ *    Lower Set - Bot R   --->  Pico GP13  [Physical Pin 17]  (SW8 programmable)
+ *    Meta Button         --->  Pico GP14  [Physical Pin 19]  (SW9 panic / reset / recalibrate)
+ * ============================================================================
+
+ * 4. ADAFRUIT TLV320DAC3100   |   Headphone output
+ *    VIN   GND   SDA   SCL   BCK    WSEL   DIN    RST
+ *    P40   P23   P6    P7    P21    P22    P24    P25
+ *    VBUS  GND   GP4   GP5   GP16   GP17   GP18   GP19
+ *    Share 3.3 V I2C with MPR121. MCK and speaker terminals open.
+ *
+ * 5. TWO 10k LINEAR POTS   |   Local DAC only
+ *    Both clockwise ends to P36 (3V3), opposite ends to P33 (AGND).
+ *    Master wiper to P32 (GP27 ADC1), drone to P34 (GP28 ADC2).
+ *    Disable the pot option if absent. Never connect wipers to 5 V.
+ *
+ * 6. BYPASS AND BREATH INPUT
+ *    For long leads or missing local bypass, add 100 nF ceramic from
+ *    supply to ground at the pressure sensor module.
+ *    Both 5 V sensors use OUT -> 10k -> GP26 with 15k from GP26 to
+ *    AGND. XGZP6847A module connections above are for its DIP header.
+ *    Refer to the illustrated ../Pico2w_Recorder/Pico2w-Wiring.pdf for orientation.
+ */

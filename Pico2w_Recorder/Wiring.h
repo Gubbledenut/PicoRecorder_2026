@@ -49,36 +49,28 @@
  *    Upper Set - Top R   --->  Pico GP7   [Physical Pin 10]  (Octave -1)
  *    Upper Set - Bot L   --->  Pico GP8   [Physical Pin 11]  (Semitone +1)
  *    Upper Set - Bot R   --->  Pico GP9   [Physical Pin 12]  (Semitone -1)
- *    Lower Set - Top L   --->  Pico GP10  [Physical Pin 14]  (SW5 / previous page if disabled)
- *    Lower Set - Top R   --->  Pico GP11  [Physical Pin 15]  (SW6 / next page if disabled)
+ *    Lower Set - Top L   --->  Pico GP10  [Physical Pin 14]  (SW5 programmable)
+ *    Lower Set - Top R   --->  Pico GP11  [Physical Pin 15]  (SW6 programmable)
  *    Lower Set - Bot L   --->  Pico GP12  [Physical Pin 16]  (SW7 programmable)
  *    Lower Set - Bot R   --->  Pico GP13  [Physical Pin 17]  (SW8 programmable)
  *    Meta Button         --->  Pico GP14  [Physical Pin 19]  (SW9 panic / reset / recalibrate)
  * ============================================================================
 
- * 4. JAYCAR XC3728 SH1106   |   Screen facing you, header at top
- *    GND    VCC      CLK    MOSI   RES    DC     CS
- *    P3     P36      P4     P5     P26    P27    P29
- *    GND    3V3      GP2    GP3    GP20   GP21   GP22
- *    SPI0, leave GP0 and GP1 open.
- *    With no screen, disable the display option to free SW7 and SW8
- *    from the menu shortcut and skip Core 1 display processing.
- *
- * 5. ADAFRUIT TLV320DAC3100   |   Headphone output
+ * 4. ADAFRUIT TLV320DAC3100   |   Headphone output
  *    VIN   GND   SDA   SCL   BCK    WSEL   DIN    RST
  *    P40   P23   P6    P7    P21    P22    P24    P25
  *    VBUS  GND   GP4   GP5   GP16   GP17   GP18   GP19
  *    Share 3.3 V I2C with MPR121. MCK and speaker terminals open.
  *
- * 6. TWO 10k LINEAR POTS   |   Local DAC only
+ * 5. TWO 10k LINEAR POTS   |   Local DAC only
  *    Both clockwise ends to P36 (3V3), opposite ends to P33 (AGND).
  *    Master wiper to P32 (GP27 ADC1), drone to P34 (GP28 ADC2).
  *    Disable the pot option if absent. Never connect wipers to 5 V.
  *
- * 7. BYPASS AND BREATH INPUT
+ * 6. BYPASS AND BREATH INPUT
  *    For long leads or missing local bypass, add 100 nF ceramic from
- *    supply to ground at the OLED and at the pressure sensor module.
+ *    supply to ground at the pressure sensor module.
  *    Both 5 V sensors use OUT -> 10k -> GP26 with 15k from GP26 to
  *    AGND. XGZP6847A module connections above are for its DIP header.
- *    Refer to the illustrated PicoDisplay-DAC-Wiring.pdf for orientation.
+ *    Refer to the illustrated Pico2w-Wiring.pdf for orientation.
  */

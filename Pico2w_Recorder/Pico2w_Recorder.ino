@@ -1,5 +1,5 @@
 /*
- * Pico2w_Recorder v15.11 - USB/BLE + Jaycar XC3728 SPI and TLV320DAC3100 (v14 base - Breath input protection, button monitor, OpenPipe configuration, Fast scan, Baroque fingerings with bell override and transition filtering)
+ * Pico2w_Recorder v15.11 - USB/BLE + optional TLV320DAC3100 (v14 base - Breath input protection, button monitor, OpenPipe configuration, Fast scan, Baroque fingerings with bell override and transition filtering)
  * Raspberry Pi Pico W / Pico 2 W Port of KOOP Instruments Teensycorder
  *
  * Original Teensycorder © 2020 Michael Koopman, KOOP Instruments
@@ -18,36 +18,21 @@
 // 1 = MPX5010GP, 0-10 kPa. Initial onset 210, full blow 1050.
 // 2 = XGZP6847A, 0-5 kPa, 0.5-4.5 V out. Initial onset 440, full blow 1600.
 // Changing type ignores old breath calibration. Adjust and save again.
-// Choose Touch or Breath in Configurator or the screen menu.
+// Choose Touch or Breath in Configurator.
 #define PRESSURE_SENSOR 2
 
-// 2. OLED SCREEN | SPI displays cannot be detected automatically.
-// 1 = Jaycar XC3728 SH1106 fitted. Hold SW7 + SW8 for 2 seconds for menu.
-// 0 = No display. No screen task, menu chord or menu delay. Use Configurator.
-#define USE_DISPLAY 1
-
-// 3. LOCAL HEADPHONE AUDIO | Adafruit TLV320DAC3100, Traverso samples.
-// 1 = Fit DAC. Without a screen, MIDI and DAC both run. With a screen,
-//     choose Output in the menu. If DAC initialisation fails, MIDI remains.
+// 2. LOCAL HEADPHONE AUDIO | Adafruit TLV320DAC3100, Traverso samples.
+// 1 = Run DAC alongside MIDI. MIDI continues if DAC detection fails.
 // 0 = Skip the DAC. Play via USB or Bluetooth MIDI. Both pots are ignored.
 #define USE_DAC 0
 
-// 4. AUDIO CONTROLS | Set 0 unless BOTH 10k linear pots are wired.
+// 3. AUDIO CONTROLS | Set 0 unless BOTH 10k linear pots are wired.
 // 1 = Master scales both voices. Drone pot scales only Drone Hold.
-// 0 = No pot readings. Full master and half drone, subject to menu volume.
+// 0 = No pot readings. Full master and half drone, subject to the DAC volume limit.
 // Start at low volume. Assign Drone Hold to a programmable switch to use it.
 #define USE_AUDIO_POTS 0
 
-// Examples                      USE_DISPLAY   USE_DAC   USE_AUDIO_POTS
-// MIDI only, no accessories           0           0             0
-// MIDI with screen                    1           0             0
-// DAC and MIDI, no screen or pots     0           1             0
-// DAC and MIDI, pots only             0           1             1
-// Screen and DAC without pots         1           1             0
-// Screen, DAC and both pots           1           1             1
-// ======================================================================
-
-#if (USE_DISPLAY != 0 && USE_DISPLAY != 1) || (USE_DAC != 0 && USE_DAC != 1) || (USE_AUDIO_POTS != 0 && USE_AUDIO_POTS != 1)
+#if (USE_DAC != 0 && USE_DAC != 1) || (USE_AUDIO_POTS != 0 && USE_AUDIO_POTS != 1)
 #error "Accessory options must be 0 or 1"
 #endif
 
@@ -64,7 +49,6 @@
  *
  * ============================================================================
  *        - Adafruit TLV320 I2S and dependencies
- *        - Adafruit SH110X, GFX and BusIO for the display build
  */
 
 // Ensure Control Surface recognizes Pico W / Pico 2 W CYW43 BTstack when IPv4 + Bluetooth is enabled
@@ -74,31 +58,8 @@
 
 #include "RecorderAudio.h"
 #include <Wire.h>
-#if USE_DISPLAY
-#include <SPI.h>
-#include <Adafruit_SH110X.h>
-Adafruit_SH1106G oled(128,64,&SPI,21,20,22,8000000UL);
-#include <atomic>
-#include <pico/mutex.h>
-bool core1_separate_stack = true;
-static std::atomic<bool> screenReady{false};
-static mutex_t frameLock;
-struct ScreenFrame {
-  int brightness, rotated, inMenu, editing, item, notice, dacOK, page, padsOK, touchOnly, outputMode, labels, currentNote, profile, droneActive, droneNote, lastCC2, activePads, baseNote, transpose, currentProgram, volumePct, breathArmed, lastPressure, BREATH_THRESHOLD, BREATH_MAX;
-  int value;
-  bool asleep;
-};
-static ScreenFrame pendingFrame;
-static bool framePending=false;
-
-
-#else
-constexpr bool screenReady=false;
-#endif
-bool dacOK=false, padsOK=false, inMenu=false;
-uint8_t page=0, volumePct=65, brightness=7, rotated=0, timeoutSeconds=60, labels=2;
-// 0 both, 1 MIDI only, 2 local Traverso only. On DAC failure MIDI stays available.
-uint8_t outputMode=0;
+bool dacOK=false, padsOK=false;
+uint8_t volumePct=65;
 
 #include <EEPROM.h>
 #include <Adafruit_MPR121.h>
@@ -159,7 +120,7 @@ constexpr int defaultOnset = 440, defaultFull = 1600;
 int BREATH_THRESHOLD = defaultOnset;
 int BREATH_MAX = defaultFull;
 
-// EEPROM 19..23 are between recorder data and screen preferences.
+// EEPROM 19..23 are reserved for calibration.
 // Mirror the thresholds to detect later writes by untagged firmware.
 constexpr int sensorSlot = 19;
 void tagCalibration(const uint8_t *record) {
@@ -370,28 +331,24 @@ Channel getCSChannel() {
 }
 
 void sendDualNoteOn(uint8_t note, uint8_t velocity) {
-  if (outputMode==2 && dacOK) return;
   MIDIAddress addr { note, getCSChannel() };
   midi_usb.sendNoteOn(addr, velocity);
   midi_ble.sendNoteOn(addr, velocity);
 }
 
 void sendDualNoteOff(uint8_t note) {
-  if (outputMode==2 && dacOK) return;
   MIDIAddress addr { note, getCSChannel() };
   midi_usb.sendNoteOff(addr, 0);
   midi_ble.sendNoteOff(addr, 0);
 }
 
 void sendDualCC(uint8_t controller, uint8_t value) {
-  if (outputMode==2 && dacOK) return;
   MIDIAddress addr { controller, getCSChannel() };
   midi_usb.sendControlChange(addr, value);
   midi_ble.sendControlChange(addr, value);
 }
 
 void sendDualPitchBend(int bendOffset) {
-  if (outputMode==2 && dacOK) return;
   // Control Surface Pitch Bend expects 14-bit unsigned value (0..16383, center = 8192)
   uint16_t bend14 = constrain(8192 + bendOffset, 0, 16383);
   midi_usb.sendPitchBend(getCSChannel(), bend14);
@@ -399,7 +356,6 @@ void sendDualPitchBend(int bendOffset) {
 }
 
 void sendDualProgramChange(uint8_t program) {
-  if (outputMode==2 && dacOK) return;
   MIDIAddress addr { program, getCSChannel() };
   midi_usb.sendProgramChange(addr);
   midi_ble.sendProgramChange(addr);
@@ -411,7 +367,6 @@ bool touchOnly = false;  // PC9 and factory defaults use breath.
 constexpr uint8_t STARTUP_PROFILE=1; // Original Teensycorder. All twelve electrodes remain active.
 // Fingering time equivalents at 44.1 kHz. I2S buffers remain independent.
 constexpr int sampleCounts[]={32,48,64,128,256};
-constexpr int holdDefaults[]={20,25,30,40,55};
 constexpr int legacyMs[]={1,1,2,3,6};
 constexpr uint32_t responseUs(int i){return (sampleCounts[i]*1000000u+22050u)/44100u;}
 int responseIndex=2;
@@ -599,7 +554,7 @@ struct RecorderCallbacks : MIDI_Callbacks {
     } else if ((cmd==32 || cmd==33) && d[8]=='P' && d[9]=='C' &&
                ((msg.length==22 && d[10]==9) || (msg.length==23 && d[10]==11) || (msg.length==29 && d[10]==12))) {
       if (!validConfig(d+11,d[10]==12) || (d[10]>=11 && d[21]>1) || (d[10]==12 && !validExtra(d+22))) result=1;
-      else if (inMenu || panicHeld || isBlowing || droneActive || portamentoOn || !digitalRead(BTN_LOW_TL) || !digitalRead(BTN_LOW_TR) || !digitalRead(BTN_LOW_BL) || !digitalRead(BTN_LOW_BR)) result=2;
+      else if (panicHeld || isBlowing || droneActive || portamentoOn || !digitalRead(BTN_LOW_TL) || !digitalRead(BTN_LOW_TR) || !digitalRead(BTN_LOW_BL) || !digitalRead(BTN_LOW_BR)) result=2;
       else {
         // Legacy PC9 writes leave the current mode alone.
         if (d[10]>=11 && touchOnly != (d[21]!=0)) {
@@ -648,32 +603,10 @@ struct RecorderCallbacks : MIDI_Callbacks {
 } recorderCallbacks;
 
 
-#if USE_DISPLAY
-// Core 1 alone owns the display, including SPI setup.
-void setup1(){
-  mutex_init(&frameLock);
-  SPI.setRX(0); // unused, leave GP0 open
-  SPI.setSCK(2);
-  SPI.setTX(3);
-  bool ok=oled.begin(0x3c,true); // address ignored for SPI
-  if(ok){
-    oled.setTextColor(1);
-    oled.setTextWrap(false);
-    oled.clearDisplay();
-    oled.display();
-  }
-  screenReady.store(ok);
-}
-#endif
 void setup() {
   EEPROM.begin(64);
-  uint8_t prefs[8];
-  EEPROM.get(24,prefs);
-  if(prefs[0]==0xD5 && prefs[1]<4 && prefs[2]<=100 && prefs[3]>=1 && prefs[3]<=10 &&
-     prefs[4]<2 && prefs[5]<=240 && prefs[6]<3 && prefs[7]<3) {
-    page=prefs[1]; volumePct=prefs[2]; brightness=prefs[3]; rotated=prefs[4];
-    timeoutSeconds=prefs[5]; labels=prefs[6]; outputMode=prefs[7];
-  }
+  // Preserve the previous DAC volume limit on existing instruments.
+  if (EEPROM.read(24)==0xD5 && EEPROM.read(26)<=100) volumePct=EEPROM.read(26);
   uint8_t saved[19]={};
   EEPROM.get(0, saved);
   if (saved[0]=='P' && (saved[1]==9 || saved[1]==11 ||
@@ -716,8 +649,6 @@ void setup() {
   Serial.begin(115200);
   calibrateTouchPads();
   if(USE_DAC) dacOK=beginRecorderAudio(false,-24);
-  if(!dacOK && outputMode==2) outputMode=0;
-  if(dacOK && !USE_DISPLAY) outputMode=0; // Keep both outputs available without a menu.
 }
 
 int getSmoothedPressure() {
@@ -861,70 +792,15 @@ void handleAux(uint8_t index, bool pressed) {
   } else triggerAuxAction(mode,pressed);
 }
 
-// Local SH1106 menu and pages.
-constexpr int MENU_COUNT=15;
-int item=0, draft=0;
-bool editing=false;
-uint8_t notice=0;
-uint32_t noticeAt=0, activity=0;
-int setting(int i) {
-  switch(i){
-    case 0:return profile; case 1:return touchOnly; case 2:return BREATH_THRESHOLD;
-    case 3:return BREATH_MAX; case 4:return touchLevel; case 5:return responseIndex;
-    case 6:return graceMs; case 7:return volumePct; case 8:return outputMode;
-    case 9:return page; case 10:return brightness; case 11:return rotated;
-    case 12:return timeoutSeconds; case 13:return labels;
-    default:return 0;
-  }
-}
-void adjust(int delta) {
-  int lo[]={0,0,1,BREATH_THRESHOLD+1,3,0,legacyMs[responseIndex]+4,0,0,0,1,0,0,0,0};
-  int hi[]={2,1,BREATH_MAX-1,4095,40,4,120,100,2,3,10,1,240,2,0};
-  int step=item==2?5:item==3?25:item==12?15:item==7?5:1;
-  draft=constrain(draft+delta*step,lo[item],hi[item]);
-}
-void acceptSetting(){
-  switch(item){
-    case 0:profile=draft; break; case 1:touchOnly=draft; break;
-    case 2:BREATH_THRESHOLD=draft;break; case 3:BREATH_MAX=draft;break;
-    case 4:touchLevel=draft;break; case 5:if(responseIndex!=draft){responseIndex=draft;graceMs=holdDefaults[draft];}break;
-    case 6:graceMs=draft;break; case 7:volumePct=draft;break;
-    case 8:outputMode=(draft==2 && !dacOK)?0:draft;break; case 9:page=draft;break;
-    case 10:brightness=draft;break; case 11:rotated=draft;break;
-    case 12:timeoutSeconds=draft;break; case 13:labels=draft;break;
-  }
-  breathArmed=false; restSamples=0;
-}
-bool saveLocal() {
-  uint8_t data[19]={'P',12,uint8_t(profile),uint8_t(touchLevel),uint8_t(BREATH_THRESHOLD&127),
-    uint8_t(BREATH_THRESHOLD>>7),uint8_t(BREATH_MAX&127),uint8_t(BREATH_MAX>>7),
-    uint8_t(64+responseIndex),uint8_t(graceMs),uint8_t(AUX1_MODE),uint8_t(AUX2_MODE),uint8_t(touchOnly)};
-  memcpy(data+13,auxExtra,6);
-  uint8_t prefs[]={0xD5,page,volumePct,brightness,rotated,timeoutSeconds,labels,uint8_t(outputMode)};
-  EEPROM.put(0,data); tagCalibration(data); EEPROM.put(24,prefs);
-  return EEPROM.commit();
-}
-void menuPress(int i) {
-  if(i==7) { if(editing)editing=false; else inMenu=false; return; }
-  if(i==6) {
-    if(item==14) {notice=saveLocal()?1:2; noticeAt=millis(); return;}
-    if(editing) {acceptSetting();editing=false;} else {draft=setting(item);editing=true;}
-  } else if(i<2 && editing) adjust(i==0?1:-1);
-  else if(!editing && i>=2 && i<=5)
-    item=(item+MENU_COUNT+(i==2 || i==5 ? 1:-1))%MENU_COUNT;
-}
 void normalButton(int i,bool down) {
   if(i<4) {
     const int offsets[4]={12,-12,1,-1};
     if(down) transpose=constrain(transpose+offsets[i],-60,67);
-  } else if(i<6 && screenReady && auxExtra[i-4]==AUX_DISABLED) {
-    if(down) page=(page+(i==4?3:1))%4;
   } else if(i<8) handleAux((i-2)%4,down);
 }
 void handleButtons() {
-  static uint32_t changed[9]={},firstAt=0,chordAt=0;
-  static bool raw[9]={},locked=false,chord=false;
-  static int pending=-1;
+  static uint32_t changed[9]={};
+  static bool raw[9]={},locked=false;
   static uint16_t sent=0;
   const uint32_t now=millis();
   for(int i=0;i<9;i++) {
@@ -933,158 +809,20 @@ void handleButtons() {
     if(now-changed[i]<12 || down==(lastButtonState[i]==LOW))continue;
     lastButtonState[i]=!down;
     const uint16_t bit=1u<<i;
-    activity=now;
     if(down)recordedButtonPress(i);
     if(i==8 && down) {
-      midiPanic(); panicHeld=0; transpose=0; sent=0; pending=-1;
-      inMenu=editing=chord=false; locked=true; calibrateTouchPads();
+      midiPanic(); panicHeld=0; transpose=0; sent=0;
+      locked=true; calibrateTouchPads();
       recordedButtonPress(i); return;
     }
     if(i==8) continue;
     if(!down && (sent&bit)){normalButton(i,false); sent&=~bit;}
-    if(locked || chord)continue;
-    if(inMenu){if(down)menuPress(i);continue;}
-    if(screenReady && i>=6) {
-      if(down && pending>=0 && pending!=i && now-firstAt<=100 && !sent) {
-        pending=-1; chord=true; chordAt=now;continue;
-      }
-      if(down && pending<0 && !sent) {pending=i;firstAt=now;continue;}
-      if(!down && pending==i){normalButton(i,true);normalButton(i,false);pending=-1;}
-    }
+    if(locked)continue;
     if(down){normalButton(i,true);sent|=bit;}
-  }
-  if(pending>=0 && now-firstAt>100) {
-    normalButton(pending,true);sent|=1u<<pending;pending=-1;
-  }
-  if(chord) {
-    if(lastButtonState[6] || lastButtonState[7]){chord=false;locked=true;}
-    else if(now-chordAt>=2000){
-      midiPanic(); inMenu=true; item=0; editing=false; chord=false;locked=true;
-    }
   }
   if(locked && lastButtonState[6] && lastButtonState[7] && lastButtonState[8])locked=false;
 }
 
-#if USE_DISPLAY
-void sendView(){
-  static uint32_t last=0;
-  static uint16_t previous=0;
-  uint32_t now=millis();
-  if(!screenReady || now-last<50)return;
-  last=now;
-  if(isBlowing || inMenu || previous!=activePads)activity=now;
-  previous=activePads;
-  bool sleep=timeoutSeconds && now-activity>uint32_t(timeoutSeconds)*1000;
-  if(now-noticeAt>1300)notice=0;
-  // Never wait for the screen while scanning or servicing the DAC.
-  if(!mutex_try_enter(&frameLock,nullptr))return;
-  pendingFrame=ScreenFrame{
-    brightness, rotated, inMenu, editing, item, notice,
-    dacOK, page, padsOK, touchOnly, outputMode, labels,
-    currentNote, profile, droneActive, droneNote, lastCC2, activePads,
-    baseNote, transpose, currentProgram, volumePct, breathArmed, lastPressure,
-    BREATH_THRESHOLD, BREATH_MAX,
-    editing?draft:setting(item), sleep
-  };
-  framePending=true;
-  mutex_exit(&frameLock);
-}
-
-void loop1(){
-  static int contrast=-1;
-  static bool blank=true;
-  sleep_ms(1);
-  if(!screenReady.load())return;
-  ScreenFrame f;
-  mutex_enter_blocking(&frameLock);
-  bool fresh=framePending;
-  if(fresh){f=pendingFrame;framePending=false;}
-  mutex_exit(&frameLock);
-  if(!fresh || (blank && f.asleep))return;
-  bool waking=blank;
-  blank=f.asleep;
-  oled.clearDisplay();
-  if(blank){oled.display();return;}
-  if(contrast!=f.brightness){contrast=f.brightness;oled.setContrast(f.brightness*23);}
-  oled.setRotation(f.rotated?2:0);
-  auto at=[](int x,int y,int size=1){oled.setTextSize(size);oled.setCursor(x,y);};
-  auto pitch=[](int n,bool sol){
-    const char *abc[]={"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"};
-    const char *names[]={"Do","Do#","Re","Re#","Mi","Fa","Fa#","Sol","Sol#","La","La#","Ti"};
-    if(n<0||n>127){oled.print("--");return;}
-    oled.print(sol?names[n%12]:abc[n%12]);oled.print(n/12-1);
-  };
-  auto bar=[](int v,int maxval){
-    oled.drawRect(0,55,128,9,1);
-    int w=constrain(v,0,maxval)*124/maxval;
-    if(w)oled.fillRect(2,57,w,5,1);
-  };
-  const char *profiles[]={"Original","Baroque V8","Single"};
-  const char *pages[]={"Playing","Holes","Settings","Pressure"};
-  const char *outputs[]={"MIDI + DAC","MIDI only","DAC only"};
-  const char *styles[]={"ABC","Do Re Mi","Both"};
-  at(0,0);
-  if(f.inMenu){
-    const char *titles[]={"Fingering","Activation","Onset","Full blow","Touch","Latency","Hold ms","Volume","Output","Start page","Brightness","Rotate","Timeout s","Note names","Save prefs"};
-    int v=f.value;
-    oled.print(f.editing?"EDIT  ":"MENU  ");oled.print(f.item+1);oled.print("/15");
-    at(0,13,2);oled.print(titles[f.item]);at(0,33,2);
-    if(f.notice)oled.print(f.notice==1?"Saved":"Save error");
-    else switch(f.item){
-      case 0:oled.print(profiles[v]);break;
-      case 1:oled.print(v?"Touch":"Breath");break;
-      case 5:
-        at(0,30);oled.print(sampleCounts[v]);oled.print(" samples");
-        at(0,41);oled.print(responseUs(v)/1000.0,3);oled.print(" ms");break;
-      case 8:oled.print(f.dacOK?outputs[v]:"No DAC");break;
-      case 9:oled.print(pages[v]);break;
-      case 11:oled.print(v?"180 deg":"Normal");break;
-      case 13:oled.print(styles[v]);break;
-      case 14:oled.print("7 to save");break;
-      default:oled.print(v);
-    }
-    at(0,56);oled.print(f.editing?"1+ 2-  7 OK  8 Cancel":"3> 4<  7 OK  8 Exit");
-  }else if(f.page==0){
-    oled.print(!f.padsOK?"No MPR121":f.touchOnly?"Touch":"Breath");
-    at(66,0);oled.print(f.dacOK?outputs[f.outputMode]:"MIDI only");
-    at(0,14,f.labels==1?3:4);pitch(f.currentNote,f.labels==1);
-    at(0,45);if(f.labels==2)pitch(f.currentNote,true);else oled.print(profiles[f.profile]);
-    if(f.droneActive){at(66,45);oled.print("Drone ");pitch(f.droneNote,false);}
-    bar(f.currentNote<0?0:f.lastCC2,127);
-  }else if(f.page==1){
-    pitch(f.currentNote,f.labels==1);at(71,0);oled.print("Bell");
-    auto pad=[&f](int x,int y,int mask){
-      if(f.activePads&mask)oled.fillCircle(x,y,4,1);else oled.drawCircle(x,y,4,1);
-    };
-    pad(115,4,2048);
-    for(int j=0;j<8;j++){
-      int x=j<4?3:70,y=17+13*(j%4);
-      at(x,y-3);oled.print(j?char('0'+j):'T');
-      if(!j){pad(x+19,y,1);pad(x+35,y,2);}
-      else if(j<6)pad(x+19,y,1<<(j+1));
-      else {int bit=j==6?128:512;pad(x+19,y,f.profile==2?3*bit:bit);if(f.profile!=2)pad(x+35,y,2*bit);}
-    }
-  }else if(f.page==2){
-    oled.print(profiles[f.profile]);at(75,0);pitch(f.baseNote+f.transpose,false);
-    at(0,14);oled.print("Oct ");oled.print(f.transpose/12);oled.print("  Semi ");oled.print(f.transpose%12);
-    at(0,28);oled.print("Program ");oled.print(f.currentProgram+1);
-    at(0,42);oled.print("Volume limit ");oled.print(f.volumePct);oled.print('%');
-    at(0,55);oled.print("Drone ");pitch(f.droneActive?f.droneNote:-1,false);
-  }else{
-    oled.print("Pressure   ");oled.print(f.touchOnly?"Touch":f.breathArmed?"Ready":"Rest/check");
-    at(0,14,2);oled.print(f.lastPressure);
-    at(0,40);oled.print("Min ");oled.print(f.BREATH_THRESHOLD);oled.print("  Max ");oled.print(f.BREATH_MAX);
-    bar(f.lastPressure,4095);
-  }
-  // Avoid a full SPI transfer when only invisible sensor values changed.
-  static uint8_t sent[1024];
-  const auto *pixels=oled.getBuffer();
-  if(waking || memcmp(sent,pixels,sizeof sent)){
-    oled.display();
-    memcpy(sent,pixels,sizeof sent);
-  }
-}
-#endif
 // Require a new pitch to settle briefly. Breath release bypasses this filter.
 int settledNote(int note, uint32_t now) {
   static int candidate = -1;
@@ -1130,7 +868,6 @@ void scanRecorder() {
 
   int pressure = lastPressure = getSmoothedPressure();
   uint16_t touched = padsOK ? readPads() : 0;
-  if (inMenu) return;
   int matched = settledNote(lookupNote(touched), micros());
   static unsigned long lastReport = 0;
   if (ENABLE_PAD_LOG && Serial && millis() - lastReport >= 250) {
@@ -1219,7 +956,7 @@ void scanRecorder() {
 }
 
 // Two linear 10k pots between 3V3 and AGND. Set false for a build
-// without pots (menu controls level and the drone defaults to half).
+// without pots (master defaults to full and drone to half).
 
 constexpr int MASTER_PIN = 27, DRONE_PIN = 28;
 static int masterLevel = 1024, droneLevel = 512;
@@ -1251,13 +988,10 @@ void loop() {
   scanRecorder();
 #if USE_DAC
   updateAudioPots();
-  const bool audible = dacOK && outputMode!=1 && !inMenu && !panicMuted;
+  const bool audible = dacOK && !panicMuted;
   const int master = audible ? (masterLevel * volumePct + 50) / 100 : 0;
   setRecorderAudio(isBlowing ? currentNote : -1, lastCC2,
                    droneActive ? droneNote : -1, droneLevel, master);
   serviceRecorderAudio();
-#endif
-#if USE_DISPLAY
-  sendView();
 #endif
 }
