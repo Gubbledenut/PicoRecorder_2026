@@ -1,4 +1,4 @@
-# Pico2w_Wireless v15.15
+# Pico2w_Wireless v15.16
 
 Open [Pico2w_Wireless.ino](Pico2w_Wireless.ino) in Arduino IDE. Keep the entire folder together. See the [four-page wiring guide](../Pico2w_Recorder/Pico2w-Wiring.pdf) and [pin reference](Wiring.h).
 
@@ -78,3 +78,9 @@ The master wiper goes to GP27 and the Drone Hold wiper to GP28. Wire the outer l
 Original Teensycorder is the factory fingering. In Configurator 26.2.40, use **Fingering Setup** to apply a profile or set the startup default. SW5 through SW8 are programmable in Configurator. USB MIDI is always available. The DAC option works independently of the wireless mode.
 
 Keep [ATTRIBUTION](ATTRIBUTION), [LICENSE](LICENSE) and the source credits with the sketch. Traverso sample credits are in [TraversoSamples.h](TraversoSamples.h).
+
+### Checking noisy notes in v15.16
+
+In Touch mode, held T1, T12 and hole 2 alone require two scans to confirm an added contact. Clean releases use 10 ms (previously 7 ms), marginal releases 16 ms (previously 11 ms). The existing final-contact hold for hole 2 still applies. First attacks and Breath mode are unchanged. Set `FILTER_HIGH_NOTES` to 0 and recompile to compare with v15.15 timing.
+
+On the recorder Wi-Fi page open **Sensor diagnostics**. Watch the failed I²C scan count while playing. A failed block read switches the bus from 400 kHz to 100 kHz. The count resets at power-up. Zero means no failed scan transfers were detected. It cannot rule out electrode noise or audio glitches.

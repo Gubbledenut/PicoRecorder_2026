@@ -14,6 +14,8 @@
  *    MPR121 SDA         --->  Pico GP4 (I2C0)  [Physical Pin 6]
  *    MPR121 SCL         --->  Pico GP5 (I2C0)  [Physical Pin 7]
  *    MPR121 ADDR        --->  Leave Unconnected (Defaults to 0x5A)
+ *    Keep SDA and SCL apart. For runs over 10 cm route SDA, 3V3, GND, SCL
+ *    in that order (NXP UM10204). Check Sensor diagnostics on the Wi-Fi page.
  *
  *    MPR121 ELECTRODE CHANNELS -> BRASS TOUCH FASTENERS (Top-to-Bottom Order)
  *    ------------------------------------------------------------------------

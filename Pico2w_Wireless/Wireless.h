@@ -58,8 +58,8 @@ static void webState(){
   char buf[384];
   snprintf(buf,sizeof(buf),
     "{\"note\":%d,\"pads\":%u,\"pressure\":%d,\"buttons\":%u,\"ready\":%d,\"next\":%d,"
-    "\"settings\":[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d]}",
-    currentNote,unsigned(activePads),lastPressure,unsigned(visibleButtons()),int(padsOK),nextRadio,
+    "\"failedScans\":%lu,\"settings\":[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d]}",
+    currentNote,unsigned(activePads),lastPressure,unsigned(visibleButtons()),int(padsOK),nextRadio,(unsigned long)padReadErrors,
     profile,touchLevel,BREATH_THRESHOLD,BREATH_MAX,responseIndex,graceMs,int(touchOnly),
     auxExtra[0],auxExtra[1],AUX1_MODE,AUX2_MODE,auxExtra[4],auxExtra[5],auxExtra[2],auxExtra[3],volumePct);
   web.sendHeader("Cache-Control","no-store");

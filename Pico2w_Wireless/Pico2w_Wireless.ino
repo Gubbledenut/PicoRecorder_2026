@@ -1,5 +1,5 @@
 /*
- * Pico2w_Wireless v15.15 - USB MIDI + Wi-Fi and BLE + optional TLV320DAC3100 (v14 base - Breath input protection, button monitor, OpenPipe configuration, Fast scan, Baroque fingerings with bell override and transition filtering)
+ * Pico2w_Wireless v15.16 - USB MIDI + Wi-Fi and BLE + optional TLV320DAC3100 (v14 base - Breath input protection, button monitor, OpenPipe configuration, Fast scan, Baroque fingerings with bell override and transition filtering)
  * Raspberry Pi Pico W / Pico 2 W Port of KOOP Instruments Teensycorder
  *
  * Original Teensycorder © 2020 Michael Koopman, KOOP Instruments
@@ -25,6 +25,10 @@
 // Changing type ignores old breath calibration. Adjust and save again.
 // Choose Touch or Breath in Configurator.
 #define PRESSURE_SENSOR 2
+
+// 1 = extra Touch-mode filtering on held T1, T12 and 2 alone.
+// 0 = use v15.15 timing for comparison. First attacks are unchanged.
+#define FILTER_HIGH_NOTES 1
 
 // 2. LOCAL HEADPHONE AUDIO | Adafruit TLV320DAC3100, Traverso samples.
 // 1 = Run DAC alongside MIDI. MIDI continues if DAC detection fails.
@@ -387,6 +391,7 @@ int decodeResponse(int v){
 int touchLevel=5, graceMs=30, profile=STARTUP_PROFILE;
 int rest[12], drops[12];
 uint16_t activePads = 0;
+uint32_t padReadErrors = 0;
 
 // Filter each electrode separately, before looking up a fingering.
 // No blocking delay. A firm attack is accepted on its first scan.
@@ -403,6 +408,8 @@ struct TouchFilter {
     // Dropping one of T + 1 can also create a valid neighbouring note.
     // Time these lifts from the first low scan, independent of I2C speed.
     const bool sparse = touchOnly && isBlowing && mask && !(mask & ~0x000f);
+    const bool guarded = FILTER_HIGH_NOTES && sparse &&
+      (mask == (THUMB_BOTH|F1) || mask == (THUMB_BOTH|F1|F2) || mask == F2);
     for(int i=0;i<12;i++){
       const uint16_t bit=1u<<i;
       const int level=signal[i];
@@ -414,14 +421,16 @@ struct TouchFilter {
           if (!count[i]) lowSince[i]=now;
           if (count[i]<4) ++count[i];
           const bool clean = level<=threshold-4 || level<=0;
-          const uint32_t guardUs = sparse ? (clean ? 7000u : 11000u) : 0u;
+          const uint32_t guardUs = guarded ? (clean ? 10000u : 16000u) :
+                                   sparse ? (clean ? 7000u : 11000u) : 0u;
           if (count[i] >= (clean ? 2 : 4) && uint32_t(now-lowSince[i]) >= guardUs) {
             mask &= ~bit;
             count[i]=0;
           }
         }
       }else if(level<threshold) count[i]=0;
-      else if(level>=threshold+3 || ++count[i]>=2){
+      // Confirm additions to a guarded note on a second scan.
+      else if((!guarded && level>=threshold+3) || ++count[i]>=2){
         mask |= bit;
         count[i]=0;
       }
@@ -454,6 +463,7 @@ uint16_t readPads() {
   uint8_t filtered[24], baseline[12];
   if (!readBlock(MPR121_FILTDATA_0L, filtered, 24) ||
       !readBlock(MPR121_BASELINE_0, baseline, 12)) {
+    ++padReadErrors;
     Wire.setClock(100000); // Fall back for longer wiring.
     activePads=padFilter.failed(activePads,micros());
     return activePads;
@@ -593,7 +603,7 @@ struct RecorderCallbacks : MIDI_Callbacks {
     }
     // GET 7 returns only the firmware version. PC9 settings stay unchanged.
     if (cmd==1 && msg.length==10 && d[8]==7) {
-      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,15,15,0xf7};
+      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,15,16,0xf7};
       if (&port==&midi_usb) midi_usb.sendSysEx(info);
       else if (midi_ble) midi_ble->sendSysEx(info);
       return;
@@ -907,7 +917,7 @@ void scanRecorder() {
   static unsigned long lastReport = 0;
   if (ENABLE_PAD_LOG && Serial && millis() - lastReport >= 250) {
     lastReport = millis();
-    Serial.print("ELE ");
+    Serial.print("Failed pad scans "); Serial.print(padReadErrors); Serial.print(" ELE ");
     for (int i = 0; i < 12; ++i) {
       if (touched & (1u << i)) {
         Serial.print(i);
