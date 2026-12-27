@@ -1,5 +1,5 @@
 /*
- * PicoRFplus_Recorder v15.17 | Seeed XIAO nRF52840 Plus | USB MIDI + BLE MIDI
+ * PicoRFplus_Recorder v15.18 | Seeed XIAO nRF52840 Plus | USB MIDI + BLE MIDI
  * Adapted from Picocorder v11. OpenPipe PC9 settings, PC10 monitor and PC11 play mode.
  * Original Teensycorder © 2020 Michael Koopman, KOOP Instruments
  * https://www.koopinstruments.com/instrument-projects/teensycorder
@@ -11,6 +11,8 @@
  * Seeed nRF52 Boards 1.1.13, S140 7.3.0. See README.md for libraries.
  * Open Wiring.h in the Arduino tab list for wiring and switch assignments.
  */
+// Optional MPU6050 or BNO055 shares D4/D5 with the MPR121. Auto-detected.
+// Calibrate and enable in Configurator 26.2.50. No joystick required.
 // Select before compiling. Both sensors require the divider in Wiring.h.
 // 2 = XGZP6847A, 5 V, 0-5 kPa, 0.5-4.5 V output (default).
 // 1 = MPX5010GP, 5 V, 0-10 kPa. Use Touch in Configurator if no sensor.
@@ -97,7 +99,7 @@ int readIndex = 0;
 long breathTotal = 0;
 
 // Set separateReset to false for legacy 3x3 wiring. See Wiring.h.
-constexpr char firmwareVersion[] = "XIAO nRF52840 Plus recorder v15.17";
+constexpr char firmwareVersion[] = "XIAO nRF52840 Plus recorder v15.18";
 constexpr bool separateReset = true;
 // Row-major switch IDs also define the bit order in the OpenPipe monitor.
 enum ButtonId {
@@ -309,13 +311,19 @@ void sendMessage(uint8_t type, uint8_t a, uint8_t b) {
 void sendRecorderNoteOn(uint8_t n,uint8_t v) { sendMessage(0x90,n,v); }
 void sendRecorderNoteOff(uint8_t n) { sendMessage(0x80,n,0); }
 uint8_t modWheel=0;
-int currentBend=0;
+int currentBend=0,manualBend=0,motionBend=0;
+uint8_t manualCC[128]={};
+int motionCC[128]={};
 void sendRecorderCC(uint8_t cc,uint8_t v) {
+  manualCC[cc]=v;
+  if(cc==7||cc==11)v=(int(v)*(127+motionCC[cc])+63)/127;
+  else if(motionCC[cc]>v)v=motionCC[cc];
   if(cc==1)modWheel=v;
   sendMessage(0xb0,cc,v); }
 void sendRecorderProgramChange(uint8_t p) { sendMessage(0xc0,p,0); }
 void sendRecorderPitchBend(int offset) {
-  int v=constrain(8192+offset,0,16383);
+  manualBend=offset;
+  int v=constrain(8192+offset+motionBend,0,16383);
   currentBend=v-8192;
   sendMessage(0xe0,v&127,v>>7);
 }
@@ -541,10 +549,31 @@ void triggerAuxAction(int mode,bool pressed);
 #if USE_JOYSTICK
 #include "ThumbJoystick.h"
 #endif
+#include "Motion.h"
 void processFrame(const uint8_t *d, size_t length, bool ble) {
     const uint8_t header[]={0xf0,0x7d,0x4f,0x50,0x26,1};
     if (length<10 || memcmp(d,header,6) || d[length-1]!=0xf7) return;
     uint8_t cmd=d[6], result=0;
+    if(cmd>=40 && cmd<=45 && d[8]=='M'){
+      if(length!=((cmd==41||cmd==42)?24:cmd==45?11:10))return;
+      uint8_t frame[12+Motion::N]={240,125,79,80,38,1,uint8_t(cmd|64),d[7],'M',0};
+      int n=sizeof(frame);
+      if(cmd==44){
+        Motion::watch=millis();Motion::watching=true;
+        frame[9]=!Motion::found?4:!Motion::ready?5:0;
+        for(int i=0;i<3;i++)Motion::pack(frame+10+2*i,lroundf(Motion::filtered[i]*10));
+        frame[16]=Motion::active();frame[17]=millis()-Motion::gestureTime<500?Motion::gesture:0;
+        frame[18]=Motion::calStatus>>4;frame[19]=Motion::calStatus&15;
+        n=21;
+      }else{
+        frame[9]=!Motion::found?4:cmd==40?0:Motion::edit(cmd,d+9);
+        memcpy(frame+10,Motion::cfg,Motion::N);
+        frame[30]=Motion::addr;
+      }
+      frame[n-1]=247;
+      replyFrame(ble,frame,n);
+      return;
+    }
 #if USE_JOYSTICK
     // Private joystick commands do not change PC9..PC15 or Wi-Fi discovery.
     if(cmd>=35 && cmd<=39 && d[8]=='J'){
@@ -567,7 +596,7 @@ void processFrame(const uint8_t *d, size_t length, bool ble) {
 #endif
     // GET 7 returns only the firmware version. PC9 settings stay unchanged.
     if (cmd==1 && length==10 && d[8]==7) {
-      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,15,17,0xf7};
+      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,15,18,0xf7};
       replyFrame(ble,info,sizeof(info));
       return;
     }
@@ -683,8 +712,12 @@ void setup() {
   for (int i=0; i<matrixCols; ++i) pinMode(colPins[i], INPUT_PULLUP);
   if (separateReset) pinMode(D10, INPUT_PULLUP);
 
+  manualCC[7]=manualCC[11]=127;
   Wire.begin();
   calibrateTouchPads();
+  // Touch calibration normally exceeds the BNO055 cold-start time.
+  while(millis()<700)delay(1);
+  Motion::begin();
   if (Serial) Serial.println(firmwareVersion);
 }
 
@@ -790,6 +823,7 @@ constexpr uint8_t AUX_PANIC = 10;
 uint8_t activeCCButtons = 0;
 
 void midiPanic() {
+  Motion::clear();
   panicMuted = true;
 #if USE_JOYSTICK
   Thumb::release();
@@ -807,6 +841,7 @@ void midiPanic() {
   sendRecorderCC(64,0);
   sendRecorderCC(65,0);
   sendRecorderCC(123,0); // All Notes Off
+  manualCC[7]=manualCC[11]=127;
   sendRecorderCC(121,0); // Reset All Controllers
   sendRecorderPitchBend(0);
   sendRecorderCC(1,0);
@@ -845,6 +880,7 @@ void handleButtons() {
     lastButtonState[i] = level;
     if (level == LOW) {
       recordedButtonPress(i);
+      if(i>=4 && i<=7 && Motion::button(i-3,true))continue;
       switch (i) {
         case BTN_UP_TL:  transpose += 12; break; // Octave Up
         case BTN_UP_TR:  transpose -= 12; break; // Octave Down
@@ -862,7 +898,7 @@ void handleButtons() {
           break;
       }
     } else if (i>=4 && i<=7) {
-      handleAux((i-2)%4,false);
+      if(!Motion::button(i-3,false))handleAux((i-2)%4,false);
     }
   }
   previous = raw;
@@ -983,7 +1019,7 @@ void scanRecorder() {
       return;
     }
     lastMatch = millis();
-    int targetNote = matched;
+    int targetNote = matched + Motion::noteOffset();
     targetNote = constrain(targetNote, 0, 127);
 
     if (!isBlowing) {
@@ -1024,4 +1060,5 @@ void scanRecorder() {
 
 void loop() {
   scanRecorder();
+  Motion::tick();
 }
