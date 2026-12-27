@@ -4,6 +4,12 @@
 
 Versions vary by board. Check the [board table](README.md#boards-and-wiring) before choosing a sketch.
 
+## 16.0 · Pico 2 W, RF Plus and ESP32-S3-Zero
+
+- ESP32-S3-Zero gains an optional thumb joystick on GPIO1/2 in place of the two pots. Use Configurator 26.2.54 for joystick setup. The option defaults off.
+- Pico 2 W adds ICM-20689 detection to MPU6050 and BNO055. ESP32-S3-Zero gains all three motion options. Both use the RF Plus diagnostics, calibration, switch overrides and optional gestures over USB and BLE MIDI.
+- RF Plus retains its 15.20 motion behaviour. Use Configurator 26.2.53 or later for v16 discovery. Motion is optional. XIAO RP2040 remains on 14.1.
+
 ## XIAO nRF52840 Plus
 
 - **15.20** added ICM-20689 recognition, including modules reporting chip ID 0x98. Motion diagnostics show detected addresses and IDs.

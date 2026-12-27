@@ -1,5 +1,5 @@
 /*
- * PicoRFplus_Recorder v15.20 | Seeed XIAO nRF52840 Plus | USB MIDI + BLE MIDI
+ * PicoRFplus_Recorder v16.0 | Seeed XIAO nRF52840 Plus | USB MIDI + BLE MIDI
  * Adapted from Picocorder v11. OpenPipe PC9 settings, PC10 monitor and PC11 play mode.
  * Original Teensycorder © 2020 Michael Koopman, KOOP Instruments
  * https://www.koopinstruments.com/instrument-projects/teensycorder
@@ -12,7 +12,7 @@
  * Open Wiring.h in the Arduino tab list for wiring and switch assignments.
  */
 // Optional MPU6050, ICM-20689 or BNO055 shares D4/D5 with the MPR121. Auto-detected.
-// Calibrate and enable in Configurator 26.2.52. No joystick required.
+// Calibrate and enable in Configurator 26.2.53. No joystick required.
 // Select before compiling. Both sensors require the divider in Wiring.h.
 // 2 = XGZP6847A, 5 V, 0-5 kPa, 0.5-4.5 V output (default).
 // 1 = MPX5010GP, 5 V, 0-10 kPa. Use Touch in Configurator if no sensor.
@@ -21,7 +21,7 @@
 // 0 = original switch wiring, no joystick (default).
 // 1 = move D2 row to D11 and D3 row to D12 BEFORE attaching stick.
 // X to A2, Y to A3. Use 3V3 and GND. See Wiring.h.
-// Calibrate and enable in Configurator 26.2.47 or later.
+// Calibrate and enable in Configurator 26.2.53 or later.
 #define USE_JOYSTICK 0
 #if USE_JOYSTICK != 0 && USE_JOYSTICK != 1
 #error "Choose 0 or 1 for USE_JOYSTICK"
@@ -99,7 +99,7 @@ int readIndex = 0;
 long breathTotal = 0;
 
 // Set separateReset to false for legacy 3x3 wiring. See Wiring.h.
-constexpr char firmwareVersion[] = "XIAO nRF52840 Plus recorder v15.20";
+constexpr char firmwareVersion[] = "XIAO nRF52840 Plus recorder v16.0";
 constexpr bool separateReset = true;
 // Row-major switch IDs also define the bit order in the OpenPipe monitor.
 enum ButtonId {
@@ -600,7 +600,7 @@ void processFrame(const uint8_t *d, size_t length, bool ble) {
 #endif
     // GET 7 returns only the firmware version. PC9 settings stay unchanged.
     if (cmd==1 && length==10 && d[8]==7) {
-      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,15,20,0xf7};
+      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,16,0,0xf7};
       replyFrame(ble,info,sizeof(info));
       return;
     }

@@ -8,10 +8,10 @@ MIDI Baroque recorder firmware for Raspberry Pi Pico 2 W, Seeed Studio XIAO and 
 
 | Board | Sketch | Version | Wiring |
 | --- | --- | --- | --- |
-| Raspberry Pi Pico 2 W · USB, BLE and Wi-Fi | [Pico2w_Recorder](Pico2w_Recorder/Pico2w_Recorder.ino) | 15.18 | [Motion, joystick and wiring](Pico2w_Recorder/README.md) |
-| XIAO nRF52840 Plus · USB and BLE | [PicoRFplus_Recorder](PicoRFplus_Recorder/PicoRFplus_Recorder.ino) | 15.20 | [Wiring and motion](PicoRFplus_Recorder/PicoRecorder-nRF52840-Plus-wiring.pdf) |
+| Raspberry Pi Pico 2 W · USB, BLE and Wi-Fi | [Pico2w_Recorder](Pico2w_Recorder/Pico2w_Recorder.ino) | 16.0 | [Motion, joystick and wiring](Pico2w_Recorder/README.md) |
+| XIAO nRF52840 Plus · USB and BLE | [PicoRFplus_Recorder](PicoRFplus_Recorder/PicoRFplus_Recorder.ino) | 16.0 | [Wiring and motion](PicoRFplus_Recorder/PicoRecorder-nRF52840-Plus-wiring.pdf) |
 | XIAO RP2040 · USB | [PicoRP2040_Recorder](PicoRP2040_Recorder/PicoRP2040_Recorder.ino) | 14.1 | [Wiring](PicoRP2040_Recorder/XIAORecorder-wiring.pdf) |
-| Waveshare ESP32-S3-Zero · USB and BLE | [ESP32S3_Recorder](ESP32S3_Recorder/ESP32S3_Recorder.ino) | 15.16 | [Illustrated pinout](ESP32S3_Recorder/ESP32S3-Recorder-Pinout.pdf) |
+| Waveshare ESP32-S3-Zero · USB and BLE | [ESP32S3_Recorder](ESP32S3_Recorder/ESP32S3_Recorder.ino) | 16.0 | [Illustrated pinout](ESP32S3_Recorder/ESP32S3-Recorder-Pinout.pdf) |
 
 Keep each sketch and its companion files together. Open Wiring.h in the Arduino IDE tab list for the pinout. See the [Pico 2 W](Pico2w_Recorder/README.md), [XIAO nRF52840 Plus](PicoRFplus_Recorder/README.md), [XIAO RP2040](PicoRP2040_Recorder/README.md) or [ESP32-S3-Zero](ESP32S3_Recorder/README.md) build notes before compiling.
 
@@ -58,17 +58,17 @@ Choose actions for SW5 to SW8 in the recorder settings. SW5 and SW6 start disabl
 
 ## Joystick and motion
 
-On supported Pico 2 W and RF Plus builds, open **Thumb joystick**, release the stick, calibrate, enable and choose **Save joystick as default**. Check the board wiring guide before enabling a joystick.
+On supported Pico 2 W, RF Plus and [ESP32-S3-Zero](ESP32S3_Recorder/README.md#optional-thumb-joystick) builds (Configurator 26.2.54 or later), open **Thumb joystick**, release the stick, calibrate, enable and choose **Save joystick as default**. Check the board wiring guide before enabling a joystick.
 
 Motion starts disabled. Hold the recorder still in your usual playing position, calibrate, enable and apply. Save motion as default to keep the reference and assignments. With motion enabled, SW5 pauses it and SW6 recalibrates by default. Quick gestures have a separate checkbox.
 
-**XIAO nRF52840 Plus** supports MPU6050, ICM-20689 and BNO055 on D4/D5 over USB or BLE MIDI. If detection fails, choose **Scan again** in **Motion control** while idle to inspect I²C addresses and chip IDs. The joystick works independently.
+With Configurator **26.2.53** and firmware **16.0**, fit one MPU6050, ICM-20689 or BNO055 on the MPR121 bus. Use GP4/GP5 on Pico 2 W, D4/D5 on RF Plus or GPIO8/GPIO9 on ESP32-S3-Zero (SDA/SCL). Stop playing and choose **Scan again** to check addresses and chip IDs. See each board’s Wiring.h for details.
 
-**Pico 2 W** detects an MPU6050 or BNO055 at startup. For optional nine-axis compass heading with BNO055, choose **Set sensor mode**, wait for **Ready**, then recalibrate and save.
+For optional nine-axis compass heading with BNO055, choose **Set sensor mode**, wait for **Ready**, then recalibrate and save.
 
 ## Pico 2 W wireless playback
 
-**Pico 2W Wireless** (Pico2w_Recorder v15.18) — Connect by USB MIDI and expand **Wireless** to reveal the device password or select a startup mode. Save the mode and power cycle to switch. Choose **All connections** for simultaneous USB MIDI, Bluetooth MIDI and Wi-Fi. Existing saved modes are preserved. For Wi-Fi, join **Pico2w WIFI** and open **http://192.168.4.1/** on the connected phone. Tap **Speaker muted** on the local page to play Traverso through the browser. USB MIDI stays available in every mode.
+**Pico 2W Wireless** (Pico2w_Recorder v16.0) — Connect by USB MIDI and expand **Wireless** to reveal the device password or select a startup mode. Save the mode and power cycle to switch. Choose **All connections** for simultaneous USB MIDI, Bluetooth MIDI and Wi-Fi. Existing saved modes are preserved. For Wi-Fi, join **Pico2w WIFI** and open **http://192.168.4.1/** on the connected phone. Tap **Speaker muted** on the local page to play Traverso through the browser. USB MIDI stays available in every mode.
 
 ## Android audio
 

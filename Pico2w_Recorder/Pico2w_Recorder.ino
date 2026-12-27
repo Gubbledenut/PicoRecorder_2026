@@ -1,5 +1,5 @@
 /*
- * Pico2w_Recorder v15.18 - USB MIDI + Wi-Fi and BLE + optional TLV320DAC3100 (v14 base - Breath input protection, button monitor, OpenPipe configuration, Fast scan, Baroque fingerings with bell override and transition filtering)
+ * Pico2w_Recorder v16.0 - USB MIDI + Wi-Fi and BLE + optional TLV320DAC3100 (v14 base - Breath input protection, button monitor, OpenPipe configuration, Fast scan, Baroque fingerings with bell override and transition filtering)
  * Raspberry Pi Pico W / Pico 2 W Port of KOOP Instruments Teensycorder
  *
  * Original Teensycorder © 2020 Michael Koopman, KOOP Instruments
@@ -14,7 +14,7 @@
 // Edit the number on each #define line. Save, verify and upload to Pico 2 W.
 // Open Wiring.h in the Arduino tab list for connections. No settings there.
 
-// Optional MPU6050 or BNO055 shares GP4/GP5. No build flag needed.
+// Optional MPU6050, ICM-20689 or BNO055 shares GP4/GP5. No build flag needed.
 // Calibrate and enable in Configurator > Motion control. See Wiring.h.
 // USB MIDI always runs. Default: Wi-Fi + BLE MIDI. Saved modes take priority.
 // Select this recorder over USB in Configurator for its password and
@@ -80,6 +80,7 @@
 
 #include "RecorderAudio.h"
 #include <Wire.h>
+uint32_t touchClock=100000;
 bool dacOK=false, padsOK=false;
 uint8_t volumePct=65;
 
@@ -490,7 +491,7 @@ uint16_t readPads() {
   if (!readBlock(MPR121_FILTDATA_0L, filtered, 24) ||
       !readBlock(MPR121_BASELINE_0, baseline, 12)) {
     ++padReadErrors;
-    Wire.setClock(100000); // Fall back for longer wiring.
+    touchClock=100000; Wire.setClock(touchClock); // Fall back for longer wiring.
     activePads=padFilter.failed(activePads,micros());
     return activePads;
   }
@@ -531,7 +532,7 @@ void calibrateTouchPads() {
     return;
   }
   padsOK=true;
-  Wire.setClock(400000);
+  touchClock=400000; Wire.setClock(touchClock);
   delay(1200);
   int sums[12] = {};
   for (int sample = 0; sample < 32; ++sample) {
@@ -642,9 +643,11 @@ struct RecorderCallbacks : MIDI_Callbacks {
         frame[18]=Motion::calStatus>>4;frame[19]=Motion::calStatus&15;
         n=21;
       }else{
+        if(cmd==40 && !Motion::found && !isBlowing && !droneActive)Motion::begin();
         frame[9]=!Motion::found?4:cmd==40?0:Motion::edit(cmd,d+9);
         memcpy(frame+10,Motion::cfg,Motion::N);
-        frame[30]=Motion::addr;
+        frame[30]=Motion::modelCode();
+        if(!Motion::found && cmd==40)Motion::diagnostics(frame+10);
       }
       frame[n-1]=247;
       if(&port==&midi_usb)midi_usb.sendSysEx(frame,n);
@@ -686,7 +689,7 @@ struct RecorderCallbacks : MIDI_Callbacks {
     }
     // GET 7 returns only the firmware version. PC9 settings stay unchanged.
     if (cmd==1 && msg.length==10 && d[8]==7) {
-      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,15,18,0xf7};
+      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,16,0,0xf7};
       if (&port==&midi_usb) midi_usb.sendSysEx(info);
       else if (midi_ble) midi_ble->sendSysEx(info);
       return;

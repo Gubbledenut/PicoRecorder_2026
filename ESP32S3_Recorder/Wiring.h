@@ -1,8 +1,14 @@
 #pragma once
 /*
- * PicoRecorder ESP32-S3-Zero v15.16 | Wiring reference only.
+ * PicoRecorder ESP32-S3-Zero v16.0 | Wiring reference only.
  * Use GPIO numbers printed on the Waveshare board, NOT Arduino D aliases.
  * Power off before wiring. All grounds common. No 5 V on ESP32 GPIO.
+ *
+ * Optional motion: fit one 3.3 V I2C breakout with 3.3 V pull-ups.
+ * 3V3 to supply, GND to GND, GPIO8 SDA and GPIO9 SCL shared with MPR121.
+ * MPU6050 or ICM-20689: AD0 low 0x68 or high 0x69. ICM CS high for I2C.
+ * BNO055: I2C mode, ADR low 0x28 or high 0x29. No interrupt pin needed.
+ * +X towards bell, +Z towards front holes. Calibrate in Configurator 26.2.53.
  *
  * RF Plus harness -> ESP32-S3-Zero (normal 4 x 2 + SW9 wiring)
  * D0 -> 10   divided breath signal     D4 -> 8    SDA
@@ -37,6 +43,14 @@
  * Optional Adafruit TLV320DAC3100: VIN 5V, GND, SDA 8, SCL 9,
  * BCK 14, WSEL 15, DIN 16, RST 17 (small expansion pads).
  * Leave MCK and speaker terminals open. Use the headphone jack.
+ * OPTIONAL THUMB JOYSTICK | COM-09426 passive analogue stick
+ * Disconnect power. Nub facing you, contacts along the bottom towards
+ * your chest. Read left to right. No diodes. Do not use 5 V.
+ * 1 X -> GPIO1     2 supply -> 3V3     3 Y -> GPIO2     4 GND -> GND
+ * USE_JOYSTICK 1, USE_AUDIO_POTS 0. Disconnect both pots first.
+ * Leave GPIO10 for breath. No changes to switches or motion wiring.
+ * With no joystick, leave USE_JOYSTICK 0.
+ *
  * Two optional B10K pots: CW 3V3, CCW ground on each. Master wiper 1,
  * Drone Hold wiper 2. Leave USE_AUDIO_POTS at 0 without both pots.
  * GPIO3 unused. Leave USB 19/20 and onboard LED 21 alone.

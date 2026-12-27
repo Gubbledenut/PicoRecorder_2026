@@ -1,23 +1,25 @@
-# Pico2w_Recorder v15.18
+# Pico2w_Recorder v16.0
 
 Open [Pico2w_Recorder.ino](Pico2w_Recorder.ino) in Arduino IDE. Keep the entire folder together. See the [wiring guide with joystick and motion pinouts](Pico2w-Wiring.pdf) and [pin reference](Wiring.h).
 
-## Optional motion control · MPU6050 or BNO055
+## Optional motion control · MPU6050, ICM-20689 or BNO055
 
-Pico2w_Recorder 15.18 works with or without the sensor. No library, build flag or extra analogue input is required. Motion and gestures start off. Fit one sensor before powering up. Startup checks 0x28 and 0x29 for a BNO055 first, then 0x68 and 0x69 for an MPU6050. The first recognised sensor is used. Swapping sensor families keeps the saved mappings but clears the active reference and disables motion until recalibrated. A missing sensor leaves the normal switches, joystick and fingering available. The wiring PDF has a motion sheet on page 6.
+Pico2w_Recorder 16.0 works with or without the sensor. No library, build flag or extra analogue input is required. Motion and gestures start off. Fit one sensor before powering up. Startup checks 0x28 and 0x29 for a BNO055 first, then 0x68 and 0x69 for an MPU6050 or ICM-20689. The first recognised sensor is used. Swapping sensor families keeps the saved mappings but clears the active reference and disables motion until recalibrated. A missing sensor leaves the normal switches, joystick and fingering available. The wiring PDF has a motion sheet on page 6.
 
 ### Connect and mount
 
 Disconnect USB and any battery. Use a breakout that supports a 3.3 V supply and 3.3 V logic. Check the actual module labels. Some boards have an input regulator. Verify its supply requirements and the I²C pull-up voltage before connecting. Never pull SDA or SCL up to 5 V.
 
-| Either breakout | Pico 2 W | Physical pin |
+| Motion breakout | Pico 2 W | Physical pin |
 | --- | --- | --- |
 | VCC or VIN (check breakout) | 3V3 OUT | 36 |
 | GND | GND | 38 |
 | SDA | GP4, shared with MPR121 SDA | 6 |
 | SCL | GP5, shared with MPR121 SCL | 7 |
-| MPU6050 only · AD0 | GND for 0x68 | 38 |
+| MPU6050 / ICM-20689 · AD0 | GND for 0x68 | 38 |
 | BNO055 only · ADR / COM3 | Low for 0x28, typically the default strap | GND if required |
+
+**ICM-20689** — Use I²C mode with CS high if exposed. Chip ID 0x98 distinguishes it from MPU6050 (0x68). If detection fails, stop playing and choose **Scan again** to see chip IDs.
 
 **MPU6050** — Leave INT, XDA and XCL disconnected. AD0 high selects 0x69.
 
@@ -27,7 +29,7 @@ Join SDA to SDA and SCL to SCL in parallel. Keep the branch short. The touch boa
 
 ### Set up and play
 
-1. Upload the 15.18 sketch with the same pressure sensor, audio and joystick build choices you use now. Reconnect in OpenPipe Configurator 26.2.48 over USB MIDI or Bluetooth MIDI. Use the full Configurator to edit motion. The Pico’s own Wi-Fi player follows the saved settings.
+1. Upload the 16.0 sketch with the same pressure sensor, audio and joystick build choices you use now. Reconnect in OpenPipe Configurator 26.2.53 over USB MIDI or Bluetooth MIDI. Use the full Configurator to edit motion. The Pico’s own Wi-Fi player follows the saved settings.
 2. Expand **Motion control** and check the displayed model and address. The dot and readings work with output off. If the panel is missing, confirm the two versions, 3.3 V supply, common ground, SDA/SCL and the address strap. Power cycle after correcting wiring.
 3. In playing position, stop blowing, release the switches, stop Drone Hold and release playing contacts in Touch mode. Hold the instrument still, wait for readings and press **Calibrate position**. This sets neutral pitch and roll and measures the resting turn rate. Calibrate again if the playing angle changes.
 4. Tick **Enable motion control** and choose **Apply motion**. Hold one note. Slowly raise the bell, roll the body and sweep it sideways in turn. Use **Invert** if an axis runs backwards. With the stick centred, use modest movements first.
@@ -88,7 +90,7 @@ If repeated reads fail, motion releases its outputs. Power off before checking w
 
 GP26 stays on breath. SW1–SW9 stay connected. Leave USE_JOYSTICK at 1 and USE_AUDIO_POTS at 0. For two audio pots instead, set USE_JOYSTICK to 0, USE_DAC and USE_AUDIO_POTS to 1. Never wire pots and joystick to the same pins.
 
-1. Connect by USB MIDI to Configurator 26.2.47 or later. Expand **Thumb joystick**. Output starts disabled.
+1. Connect by USB MIDI to Configurator 26.2.53 or later. Expand **Thumb joystick**. Output starts disabled.
 2. Stop playing, turn off Drone Hold, release the stick and choose **Calibrate centre**.
 3. Check the monitor. Left and right bend pitch, up adds modulation and down reduces expression. Adjust direction assignments, inversion and dead zone as needed. Match the external synth bend range to the selected range (default ±2 semitones).
 4. Tick **Enable joystick** and click **Apply joystick** to test. Release the stick to centre and play. Use **Save joystick as default** to retain settings and calibration after power off.

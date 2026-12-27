@@ -1,5 +1,5 @@
 /*
- * PicoRecorder ESP32-S3 Zero v15.16 | USB + BLE MIDI and optional headphones
+ * PicoRecorder ESP32-S3 Zero v16.0 | USB + BLE MIDI and optional headphones
  * Based on Pico2w_Wireless 15.16 and the RF Plus switch matrix.
  * Original Teensycorder © 2020 Michael Koopman, KOOP Instruments
  * https://www.koopinstruments.com/instrument-projects/teensycorder
@@ -12,6 +12,8 @@
 // ===================== BUILD OPTIONS | START HERE =====================
 // Waveshare ESP32-S3-Zero. See Wiring.h and README.md before uploading.
 // USB MIDI and Bluetooth MIDI are always enabled. No Wi-Fi required.
+// Optional MPU6050, ICM-20689 or BNO055 shares GPIO8/9. Auto-detected.
+// Calibrate and enable in Configurator. See Wiring.h.
 // Hold SW9 during power-up for 3 seconds to request USB download mode.
 // 1 starts in Touch without a sensor. 0 starts in Breath. Saved settings win.
 #define START_IN_TOUCH 1
@@ -37,6 +39,17 @@
 // Start at low volume. Assign Drone Hold to a programmable switch to use it.
 #define USE_AUDIO_POTS 0
 
+// 4. OPTIONAL THUMB JOYSTICK | GPIO1 X and GPIO2 Y, 3.3 V only.
+// 0 = absent (default). 1 = wired, calibrate and enable in Configurator.
+// Shares the pot pins. DAC with fixed levels and motion remain available.
+#define USE_JOYSTICK 0
+#if USE_JOYSTICK != 0 && USE_JOYSTICK != 1
+#error "Set USE_JOYSTICK to 0 or 1"
+#endif
+#if USE_JOYSTICK && USE_AUDIO_POTS
+#error "GPIO1/2 are shared. Choose joystick OR audio pots."
+#endif
+
 #if (USE_DAC != 0 && USE_DAC != 1) || (USE_AUDIO_POTS != 0 && USE_AUDIO_POTS != 1)
 #error "Accessory options must be 0 or 1"
 #endif
@@ -51,6 +64,7 @@
 #include "BleMidi.h"
 #include "RecorderAudio.h"
 #include <Wire.h>
+uint32_t touchClock=100000;
 bool dacOK=false, padsOK=false;
 uint8_t volumePct=65;
 
@@ -320,9 +334,25 @@ void both(uint8_t status,uint8_t a,uint8_t b){
 }
 void sendDualNoteOn(uint8_t note,uint8_t velocity){both(0x90,note,velocity);}
 void sendDualNoteOff(uint8_t note){both(0x80,note,0);}
-void sendDualCC(uint8_t controller,uint8_t value){both(0xb0,controller,value);}
+uint8_t modWheel=0,joyExpression=127,joyVolume=127;
+int combinedBend=0;
+int manualBend=0,motionBend=0;
+uint8_t manualCC[128]={};
+int motionCC[128]={};
+void sendDualCC(uint8_t controller,uint8_t value){
+  if(controller>=128)return;
+  manualCC[controller]=value;
+  if(controller==7||controller==11)value=(int(value)*(127+motionCC[controller])+63)/127;
+  else if(motionCC[controller]>value)value=motionCC[controller];
+  if(controller==1)modWheel=value;
+  if(controller==7)joyVolume=value;
+  if(controller==11)joyExpression=value;
+  both(0xb0,controller,value);
+}
 void sendDualPitchBend(int offset){
-  int v=constrain(8192+offset,0,16383);
+  manualBend=offset;
+  int v=constrain(8192+offset+motionBend,0,16383);
+  combinedBend=v-8192;
   both(0xe0,v&127,v>>7);
 }
 void sendDualProgramChange(uint8_t program){both(0xc0,program,0);}
@@ -417,7 +447,7 @@ uint16_t readPads() {
   if (!readBlock(MPR121_FILTDATA_0L, filtered, 24) ||
       !readBlock(MPR121_BASELINE_0, baseline, 12)) {
     ++padReadErrors;
-    Wire.setClock(100000); // Fall back for longer wiring.
+    touchClock=100000; Wire.setClock(touchClock); // Fall back for longer wiring.
     activePads=padFilter.failed(activePads,micros());
     return activePads;
   }
@@ -458,7 +488,7 @@ void calibrateTouchPads() {
     return;
   }
   padsOK=true;
-  Wire.setClock(400000);
+  touchClock=400000; Wire.setClock(touchClock);
   delay(1200);
   int sums[12] = {};
   for (int sample = 0; sample < 32; ++sample) {
@@ -544,12 +574,61 @@ void replyTo(bool ble,const uint8_t *bytes,size_t len){
     bytes+=n;len-=n;
   }
 }
+bool panicMuted = false;
+#include "Motion.h"
+#if USE_JOYSTICK
+void triggerAuxAction(int mode, bool pressed);
+void midiPanic();
+#include "ThumbJoystick.h"
+#endif
 void configureRecorder(bool ble,const uint8_t *d,size_t length){
     const uint8_t header[]={0xf0,0x7d,0x4f,0x50,0x26,1};
     if (length<10 || memcmp(d,header,6) || d[length-1]!=0xf7) return;
     uint8_t cmd=d[6], result=0;
+#if USE_JOYSTICK
+    if(cmd>=35 && cmd<=39 && d[8]=='J'){
+      const bool write=cmd==36||cmd==37;
+      if(length!=(write?10+Thumb::N:10))return;
+      if(cmd==39){
+        int x=Thumb::axis[0]+1024,y=Thumb::axis[1]+1024;
+        uint8_t live[]={240,125,79,80,38,1,103,d[7],'J',uint8_t(x&127),uint8_t(x>>7),
+          uint8_t(y&127),uint8_t(y>>7),modWheel,uint8_t((combinedBend+8192)&127),
+          uint8_t((combinedBend+8192)>>7),247};
+        replyTo(ble,live,sizeof live);
+      }else{
+        uint8_t frame[11+Thumb::N]={240,125,79,80,38,1,uint8_t(cmd|64),d[7],'J',0};
+        if(cmd!=35)frame[9]=Thumb::edit(cmd,d+9);
+        memcpy(frame+10,Thumb::cfg,Thumb::N);frame[10+Thumb::N]=247;
+        replyTo(ble,frame,sizeof frame);
+      }
+      return;
+    }
+#endif
+    if(cmd>=40 && cmd<=45 && d[8]=='M'){
+      if(length!=((cmd==41||cmd==42)?24:cmd==45?11:10))return;
+      uint8_t frame[12+Motion::N]={240,125,79,80,38,1,uint8_t(cmd|64),d[7],'M',0};
+      int n=sizeof(frame);
+      if(cmd==44){
+        Motion::watch=millis();Motion::watching=true;
+        frame[9]=!Motion::found?4:!Motion::ready?5:0;
+        for(int i=0;i<3;i++)Motion::pack(frame+10+2*i,lroundf(Motion::filtered[i]*10));
+        frame[16]=Motion::active();frame[17]=millis()-Motion::gestureTime<500?Motion::gesture:0;
+        frame[18]=Motion::calStatus>>4;frame[19]=Motion::calStatus&15;
+        n=21;
+      }else{
+        if(cmd==40 && !Motion::found && !isBlowing && !droneActive)Motion::begin();
+        if(cmd==40 && !Motion::found && !isBlowing && !droneActive)Motion::begin();
+        frame[9]=!Motion::found?4:cmd==40?0:Motion::edit(cmd,d+9);
+        memcpy(frame+10,Motion::cfg,Motion::N);
+        frame[30]=Motion::modelCode();
+        if(!Motion::found && cmd==40)Motion::diagnostics(frame+10);
+      }
+      frame[n-1]=247;
+      replyTo(ble,frame,n);
+      return;
+    }
     if (cmd==1 && length==10 && d[8]==7) {
-      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,15,16,0xf7};
+      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,16,0,0xf7};
       replyTo(ble,info,sizeof info);
       return;
     }
@@ -601,6 +680,7 @@ void pollMidi(){
 }
 
 void setup(){
+  manualCC[7]=manualCC[11]=joyVolume=joyExpression=127;
   pinMode(resetPin,INPUT_PULLUP);
   USB.productName("PicoRecorder S3 USB");
   usbMidi.begin();
@@ -626,6 +706,9 @@ void setup(){
   }
   startBleMidi();
   analogReadResolution(12);
+#if USE_JOYSTICK
+  Thumb::begin();
+#endif
 
   // Initialize smoothing buffer
   for (int i = 0; i < SMOOTH_SAMPLES; i++) {
@@ -641,6 +724,7 @@ void setup(){
 
   calibrateTouchPads();
   if(USE_DAC) dacOK=beginRecorderAudio(false,-24);
+  Motion::begin();
 }
 
 int getSmoothedPressure() {
@@ -740,11 +824,14 @@ void triggerAuxAction(int mode, bool pressed) {
 }
 
 constexpr uint8_t AUX_PANIC = 10;
-bool panicMuted = false;
 uint8_t activeCCButtons = 0;
 
 void midiPanic() {
   if(USE_DAC) setRecorderAudio(-1,0);
+  Motion::clear();
+#if USE_JOYSTICK
+  Thumb::release();
+#endif
   panicMuted = true;
   // Release only controllers actually held, including user-assigned CCs.
   for (uint8_t i=0; i<4; ++i) {
@@ -763,6 +850,7 @@ void midiPanic() {
   sendDualPitchBend(0);
   sendDualCC(1,0);
   sendDualCC(2,0);
+  manualCC[7]=manualCC[11]=joyVolume=joyExpression=127;
 }
 
 void handleAux(uint8_t index, bool pressed) {
@@ -788,7 +876,7 @@ void normalButton(int i,bool down) {
   if(i<4) {
     const int offsets[4]={12,-12,1,-1};
     if(down) transpose=constrain(transpose+offsets[i],-60,67);
-  } else if(i<8) handleAux((i-2)%4,down);
+  } else if(i<8 && !Motion::button(i-3,down)) handleAux((i-2)%4,down);
 }
 void handleButtons() {
   static uint32_t changed[9]={};
@@ -909,7 +997,7 @@ void scanRecorder() {
       return;
     }
     lastMatch = millis();
-    int targetNote = matched;
+    int targetNote = matched + Motion::noteOffset();
     targetNote = constrain(targetNote, 0, 127);
 
     if (!isBlowing) {
@@ -978,12 +1066,20 @@ static void updateAudioPots() {
 
 void loop() {
   if(USE_DAC) serviceRecorderAudio();
+  Motion::tick();
+#if USE_JOYSTICK
+  Thumb::tick();
+#endif
   scanRecorder();
 #if USE_DAC
   updateAudioPots();
   const bool audible = dacOK && !panicMuted;
   const int master = audible ? (masterLevel * volumePct + 50) / 100 : 0;
-  setRecorderAudio(isBlowing ? currentNote : -1, lastCC2,
+  int expression=lastCC2;
+#if USE_JOYSTICK
+  expression=int32_t(lastCC2)*joyVolume*joyExpression/(127*127);
+#endif
+  setRecorderAudio(isBlowing ? currentNote : -1, expression,
                    droneActive ? droneNote : -1, droneLevel, master);
   serviceRecorderAudio();
 #endif
