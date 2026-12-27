@@ -1,5 +1,5 @@
 /*
- * PicoRFplus_Recorder v15.11 | Seeed XIAO nRF52840 Plus | USB MIDI + BLE MIDI
+ * PicoRFplus_Recorder v15.17 | Seeed XIAO nRF52840 Plus | USB MIDI + BLE MIDI
  * Adapted from Picocorder v11. OpenPipe PC9 settings, PC10 monitor and PC11 play mode.
  * Original Teensycorder © 2020 Michael Koopman, KOOP Instruments
  * https://www.koopinstruments.com/instrument-projects/teensycorder
@@ -16,6 +16,14 @@
 // 1 = MPX5010GP, 5 V, 0-10 kPa. Use Touch in Configurator if no sensor.
 #define PRESSURE_SENSOR 2
 
+// 0 = original switch wiring, no joystick (default).
+// 1 = move D2 row to D11 and D3 row to D12 BEFORE attaching stick.
+// X to A2, Y to A3. Use 3V3 and GND. See Wiring.h.
+// Calibrate and enable in Configurator 26.2.47 or later.
+#define USE_JOYSTICK 0
+#if USE_JOYSTICK != 0 && USE_JOYSTICK != 1
+#error "Choose 0 or 1 for USE_JOYSTICK"
+#endif
 #include <Arduino.h>
 #if !defined(ARDUINO_Seeed_XIAO_nRF52840_Plus)
 #error "Select Seeed XIAO nRF52840 Plus in Seeed nRF52 Boards."
@@ -89,7 +97,7 @@ int readIndex = 0;
 long breathTotal = 0;
 
 // Set separateReset to false for legacy 3x3 wiring. See Wiring.h.
-constexpr char firmwareVersion[] = "XIAO nRF52840 Plus recorder v15.11";
+constexpr char firmwareVersion[] = "XIAO nRF52840 Plus recorder v15.17";
 constexpr bool separateReset = true;
 // Row-major switch IDs also define the bit order in the OpenPipe monitor.
 enum ButtonId {
@@ -97,7 +105,7 @@ enum ButtonId {
   BTN_UP_BR, BTN_LOW_TL, BTN_LOW_TR,
   BTN_LOW_BL, BTN_LOW_BR, BTN_META
 };
-constexpr uint8_t rowPins[] = {D1, D2, D3, D8};
+constexpr uint8_t rowPins[] = {D1, USE_JOYSTICK ? D11 : D2, USE_JOYSTICK ? D12 : D3, D8};
 constexpr uint8_t colPins[] = {D6, D7, D8};
 constexpr int matrixRows = separateReset ? 4 : 3;
 constexpr int matrixCols = separateReset ? 2 : 3;
@@ -300,10 +308,15 @@ void sendMessage(uint8_t type, uint8_t a, uint8_t b) {
 }
 void sendRecorderNoteOn(uint8_t n,uint8_t v) { sendMessage(0x90,n,v); }
 void sendRecorderNoteOff(uint8_t n) { sendMessage(0x80,n,0); }
-void sendRecorderCC(uint8_t cc,uint8_t v) { sendMessage(0xb0,cc,v); }
+uint8_t modWheel=0;
+int currentBend=0;
+void sendRecorderCC(uint8_t cc,uint8_t v) {
+  if(cc==1)modWheel=v;
+  sendMessage(0xb0,cc,v); }
 void sendRecorderProgramChange(uint8_t p) { sendMessage(0xc0,p,0); }
 void sendRecorderPitchBend(int offset) {
   int v=constrain(8192+offset,0,16383);
+  currentBend=v-8192;
   sendMessage(0xe0,v&127,v>>7);
 }
 
@@ -522,13 +535,39 @@ uint16_t visibleButtons() {
   return recentButtons;
 }
 
+bool panicMuted = false;
+void midiPanic();
+void triggerAuxAction(int mode,bool pressed);
+#if USE_JOYSTICK
+#include "ThumbJoystick.h"
+#endif
 void processFrame(const uint8_t *d, size_t length, bool ble) {
     const uint8_t header[]={0xf0,0x7d,0x4f,0x50,0x26,1};
     if (length<10 || memcmp(d,header,6) || d[length-1]!=0xf7) return;
     uint8_t cmd=d[6], result=0;
+#if USE_JOYSTICK
+    // Private joystick commands do not change PC9..PC15 or Wi-Fi discovery.
+    if(cmd>=35 && cmd<=39 && d[8]=='J'){
+      const bool write=cmd==36||cmd==37;
+      if(length!=(write?10+Thumb::N:10))return;
+      if(cmd==39){
+        int x=Thumb::axis[0]+1024,y=Thumb::axis[1]+1024;
+        uint8_t live[]={240,125,79,80,38,1,103,d[7],'J',uint8_t(x&127),uint8_t(x>>7),
+          uint8_t(y&127),uint8_t(y>>7),modWheel,uint8_t((currentBend+8192)&127),
+          uint8_t((currentBend+8192)>>7),247};
+        replyFrame(ble,live,sizeof(live));
+      }else{
+        uint8_t frame[11+Thumb::N]={240,125,79,80,38,1,uint8_t(cmd|64),d[7],'J',0};
+        if(cmd!=35)frame[9]=Thumb::edit(cmd,d+9);
+        memcpy(frame+10,Thumb::cfg,Thumb::N);frame[10+Thumb::N]=247;
+        replyFrame(ble,frame,sizeof(frame));
+      }
+      return;
+    }
+#endif
     // GET 7 returns only the firmware version. PC9 settings stay unchanged.
     if (cmd==1 && length==10 && d[8]==7) {
-      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,15,11,0xf7};
+      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,15,17,0xf7};
       replyFrame(ble,info,sizeof(info));
       return;
     }
@@ -630,6 +669,9 @@ void setup() {
   else Serial.println("Storage unavailable: MIDI via USB only");
   analogReference(AR_INTERNAL); // 0..3.6 V conversion range, GPIO limit still 3.3 V.
   analogReadResolution(12);
+#if USE_JOYSTICK
+  Thumb::begin();
+#endif
 
   // Initialize smoothing buffer
   for (int i = 0; i < SMOOTH_SAMPLES; i++) {
@@ -744,11 +786,14 @@ void triggerAuxAction(int mode, bool pressed) {
 }
 
 constexpr uint8_t AUX_PANIC = 10;
-bool panicMuted = false;
+
 uint8_t activeCCButtons = 0;
 
 void midiPanic() {
   panicMuted = true;
+#if USE_JOYSTICK
+  Thumb::release();
+#endif
   // Release only controllers actually held, including user-assigned CCs.
   for (uint8_t i=0; i<4; ++i) {
     if (activeCCButtons & (1u << i)) sendRecorderCC(auxExtra[i+2], 0);
@@ -859,6 +904,9 @@ struct LastContact {
 
 void scanRecorder() {
   serviceMidi();
+#if USE_JOYSTICK
+  Thumb::tick();
+#endif
   if (!usbMidiReady && Serial) {
     static uint32_t lastWarning = 0;
     if (millis() - lastWarning >= 3000) {

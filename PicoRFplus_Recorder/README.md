@@ -1,8 +1,27 @@
-# PicoRFplus_Recorder v15.11 • XIAO nRF52840 Plus
+# PicoRFplus_Recorder v15.17 • XIAO nRF52840 Plus
 
 USB and Bluetooth MIDI recorder with three fingering profiles, touch or breath activation and nine switches. Use Configurator’s speaker button or an external MIDI instrument for sound. This build has no onboard playback.
 
-[Four-sheet schematic and component list](PicoRecorder-nRF52840-Plus-wiring.pdf) · [Main sketch](PicoRFplus_Recorder.ino)
+[Schematic with optional joystick supplement and component list](PicoRecorder-nRF52840-Plus-wiring.pdf) · [Main sketch](PicoRFplus_Recorder.ino)
+
+## Optional thumb joystick
+
+Leave `USE_JOYSTICK 0` for existing wiring. The original four sheets and tables below describe that build. Joystick support needs two switch rows moved, for both matrix layouts. With power disconnected, move the entire row wires first. Keep the switch diodes in place.
+
+| Original connection | Joystick build |
+| --- | --- |
+| Row on D2 (SW3/4 in 4×2) | D11 |
+| Row on D3 (SW5/6 in 4×2) | D12 |
+| Horizontal wiper | A2 / D2 |
+| Vertical wiper | A3 / D3 |
+| Joystick supply and return | 3V3 and GND |
+
+Identify the passive joystick pads with a meter. No joystick diodes. Never connect the wipers to 5 V or share them with the original rows. All nine switches, breath and MPR121 remain available. D11 and D12 refer to the Plus board pad labels.
+
+1. With the stick disconnected, set `USE_JOYSTICK 1` and upload. Disconnect power before attaching the stick. Disconnect the stick before reverting to original firmware.
+2. Connect to PicoRecorder nRF in Configurator 26.2.47. Open **Thumb joystick**, stop playing, release Drone Hold and select **Calibrate centre** with the stick released.
+3. Verify movement, invert axes if needed, enable and apply. Left/right bend pitch, up adds modulation and down reduces expression. Match the external synth bend range (default ±2 semitones).
+4. Select **Save joystick as default** to retain the calibration and assignments. Joystick output starts disabled on first use.
 
 ## Pressure sensor selection
 
@@ -46,9 +65,9 @@ Use USB power for the selected sensor. Connect its ground to the board ground an
 | Matrix rows, diode cathodes (striped ends) | D1, D2, D3 |
 | MPR121 at 0x5A | D4 SDA, D5 SCL |
 | Matrix columns, internal pull-ups | D6, D7, D8 |
-| Spare | D9 |
+| Reserved output | D9 |
 | Spare | D10 |
-| Spare | D11, D12, D13 |
+| Spare with original wiring | D11, D12, D13 |
 
 For each key connect column → normally open switch → diode anode → striped cathode → row. Do not common the switch terminals to ground. Use one BAT85S per key or substitute 1N4148.
 

@@ -1,9 +1,16 @@
 #pragma once
 /*
- * PicoRFplus_Recorder v15.11 | Wiring reference only
+ * PicoRFplus_Recorder v15.17 | Wiring reference only
  * Set options in PicoRFplus_Recorder.ino. Use USB power and common ground.
  * D0 breath via 10k / 15k divider. D4/D5 I2C for MPR121.
- * D9 and D11-D13 unused. USB and BLE MIDI only.
+ * D9 reserved output. USB and BLE MIDI only.
+ * USE_JOYSTICK 0 (default) uses the original tables below.
+ * USE_JOYSTICK 1 overrides BOTH matrix layouts. Move the D2 row to D11
+ * and D3 row to D12, keeping the switch diodes. Flash before attaching
+ * the joystick. Disconnect power for wiring. Verify the pad order first.
+ * Passive stick: 3V3, GND, X -> A2/D2, Y -> A3/D3. No stick diodes.
+ * Never share with row wires. Disconnect stick before reverting firmware.
+ * Calibrate, enable and save in Configurator > Thumb joystick.
  * Default rows D1/D2 (left), D3/D8 (right). Shared columns D6/D7.
  * Reset/recalibrate: normally open switch from D10 to GND, no diode.
  * Each column -> NO switch -> diode anode -> striped cathode -> row.
