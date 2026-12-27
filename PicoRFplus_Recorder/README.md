@@ -8,15 +8,18 @@ USB and Bluetooth MIDI recorder with three fingering profiles, touch or breath a
 
 Leave `USE_JOYSTICK 0` for existing wiring. The original four sheets and tables below describe that build. Joystick support needs two switch rows moved, for both matrix layouts. With power disconnected, move the entire row wires first. Keep the switch diodes in place.
 
+[Core Electronics COM-09426](https://core-electronics.com.au/thumb-slide-joystick.html) customer pinout. Face the nub towards you with the pads underneath along the bottom edge pointing towards your chest. Count left to right. **Pin 4 is closest to the mounting holes.** The listing uses +5 V for an Arduino. Use **3.3 V on pin 2** here to keep the wipers within the recorder’s input range. Verify orientation with power disconnected. No joystick diodes.
+
 | Original connection | Joystick build |
 | --- | --- |
 | Row on D2 (SW3/4 in 4×2) | D11 |
 | Row on D3 (SW5/6 in 4×2) | D12 |
-| Horizontal wiper | A2 / D2 |
-| Vertical wiper | A3 / D3 |
-| Joystick supply and return | 3V3 and GND |
+| 1 · X output | A2 / D2 |
+| 2 · Supply | 3V3 |
+| 3 · Y output | A3 / D3 |
+| 4 · Ground | GND |
 
-Identify the passive joystick pads with a meter. No joystick diodes. Never connect the wipers to 5 V or share them with the original rows. All nine switches, breath and MPR121 remain available. D11 and D12 refer to the Plus board pad labels.
+Never connect the wipers to 5 V or share them with the original rows. All nine switches, breath and MPR121 remain available. D11 and D12 refer to the Plus board pad labels.
 
 1. With the stick disconnected, set `USE_JOYSTICK 1` and upload. Disconnect power before attaching the stick. Disconnect the stick before reverting to original firmware.
 2. Connect to PicoRecorder nRF in Configurator 26.2.47. Open **Thumb joystick**, stop playing, release Drone Hold and select **Calibrate centre** with the stick released.

@@ -5,9 +5,11 @@
  * Power off before wiring. GPIO is 3.3 V only. Use common ground.
  *
  * THUMB JOYSTICK | USE_JOYSTICK 1, USE_AUDIO_POTS 0
- * Passive analogue stick, no diodes. Identify pads before applying power.
- * Supply -> P36 3V3 OUT       Return -> P33 AGND
- * X wiper -> P32 GP27 ADC1    Y wiper -> P34 GP28 ADC2
+ * Core Electronics COM-09426. Nub facing you, pads along bottom towards
+ * your chest. Read left to right. Pin 4 is nearest the mounting holes.
+ * No joystick diodes. Use 3.3 V on pin 2 even though the listing says +5 V.
+ * 1 X -> P32 GP27 ADC1    2 supply -> P36 3V3 OUT
+ * 3 Y -> P34 GP28 ADC2    4 ground -> P33 AGND
  * Never use 5 V. Leave GP26 for breath. SW1-SW9 unchanged.
  * Calibrate centre, enable and save in Configurator > Thumb joystick.
  * For section 5 instead set USE_JOYSTICK 0. Never connect both.

@@ -8,7 +8,11 @@
  * USE_JOYSTICK 1 overrides BOTH matrix layouts. Move the D2 row to D11
  * and D3 row to D12, keeping the switch diodes. Flash before attaching
  * the joystick. Disconnect power for wiring. Verify the pad order first.
- * Passive stick: 3V3, GND, X -> A2/D2, Y -> A3/D3. No stick diodes.
+ * Core Electronics COM-09426. Nub facing you, pads along bottom towards
+ * your chest. Read left to right. Pin 4 is nearest the mounting holes.
+ * No joystick diodes. Use 3.3 V on pin 2 even though the listing says +5 V.
+ * 1 X -> D2/A2      2 supply -> 3V3
+ * 3 Y -> D3/A3      4 ground -> GND
  * Never share with row wires. Disconnect stick before reverting firmware.
  * Calibrate, enable and save in Configurator > Thumb joystick.
  * Default rows D1/D2 (left), D3/D8 (right). Shared columns D6/D7.

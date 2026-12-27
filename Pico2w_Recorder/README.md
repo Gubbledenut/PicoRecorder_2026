@@ -4,14 +4,14 @@ Open [Pico2w_Recorder.ino](Pico2w_Recorder.ino) in Arduino IDE. Keep the entire 
 
 ## Right-thumb joystick
 
-Use a passive dual potentiometer joystick. Confirm the common supply rails and moving wipers with an ohmmeter before connecting power. The photo does not establish pad order. No diodes are needed. Use 3.3 V only.
+[Core Electronics COM-09426](https://core-electronics.com.au/thumb-slide-joystick.html) customer pinout. Face the nub towards you with the pads underneath along the bottom edge pointing towards your chest. Count left to right. **Pin 4 is closest to the mounting holes.** The listing uses +5 V for an Arduino. Use **3.3 V on pin 2** here to keep the wipers within the recorder’s input range. Verify orientation with power disconnected. No joystick diodes.
 
-| Joystick function | Pico 2 W | Physical pin |
+| Joystick pad | Pico 2 W | Physical pin |
 | --- | --- | --- |
-| Supply | 3V3 OUT | 36 |
-| Return | AGND | 33 |
-| Horizontal wiper | GP27 / ADC1 | 32 |
-| Vertical wiper | GP28 / ADC2 | 34 |
+| 1 · X output | GP27 / ADC1 | 32 |
+| 2 · Supply | 3V3 OUT | 36 |
+| 3 · Y output | GP28 / ADC2 | 34 |
+| 4 · Ground | AGND | 33 |
 
 GP26 stays on breath. SW1–SW9 stay connected. Leave USE_JOYSTICK at 1 and USE_AUDIO_POTS at 0. For two audio pots instead, set USE_JOYSTICK to 0, USE_DAC and USE_AUDIO_POTS to 1. Never wire pots and joystick to the same pins.
 
@@ -84,8 +84,7 @@ Every build below assumes breath hardware is fitted, even if playing in Touch mo
 | 9 | Normally open momentary switches with common ground |
 | As required | Wiring, headers, mounting hardware and sensor bypass as described in Wiring.h |
 
-| Headphone option | USE_DAC | USE_JOYSTICK | 1 | Set to 0 for audio pots |
-| USE_AUDIO_POTS | Additional parts |
+| Headphone option | USE_DAC | USE_AUDIO_POTS | Additional parts |
 | --- | --- | --- | --- |
 | Browser or MIDI only | 0 | 0 | None |
 | Headphones with fixed levels | 1 | 0 | Adafruit TLV320DAC3100 breakout and headphones |
