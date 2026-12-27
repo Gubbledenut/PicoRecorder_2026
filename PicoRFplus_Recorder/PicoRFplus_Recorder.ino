@@ -1,5 +1,5 @@
 /*
- * PicoRFplus_Recorder v15.18 | Seeed XIAO nRF52840 Plus | USB MIDI + BLE MIDI
+ * PicoRFplus_Recorder v15.20 | Seeed XIAO nRF52840 Plus | USB MIDI + BLE MIDI
  * Adapted from Picocorder v11. OpenPipe PC9 settings, PC10 monitor and PC11 play mode.
  * Original Teensycorder © 2020 Michael Koopman, KOOP Instruments
  * https://www.koopinstruments.com/instrument-projects/teensycorder
@@ -11,8 +11,8 @@
  * Seeed nRF52 Boards 1.1.13, S140 7.3.0. See README.md for libraries.
  * Open Wiring.h in the Arduino tab list for wiring and switch assignments.
  */
-// Optional MPU6050 or BNO055 shares D4/D5 with the MPR121. Auto-detected.
-// Calibrate and enable in Configurator 26.2.50. No joystick required.
+// Optional MPU6050, ICM-20689 or BNO055 shares D4/D5 with the MPR121. Auto-detected.
+// Calibrate and enable in Configurator 26.2.52. No joystick required.
 // Select before compiling. Both sensors require the divider in Wiring.h.
 // 2 = XGZP6847A, 5 V, 0-5 kPa, 0.5-4.5 V output (default).
 // 1 = MPX5010GP, 5 V, 0-10 kPa. Use Touch in Configurator if no sensor.
@@ -99,7 +99,7 @@ int readIndex = 0;
 long breathTotal = 0;
 
 // Set separateReset to false for legacy 3x3 wiring. See Wiring.h.
-constexpr char firmwareVersion[] = "XIAO nRF52840 Plus recorder v15.18";
+constexpr char firmwareVersion[] = "XIAO nRF52840 Plus recorder v15.20";
 constexpr bool separateReset = true;
 // Row-major switch IDs also define the bit order in the OpenPipe monitor.
 enum ButtonId {
@@ -442,6 +442,7 @@ int padSignal(uint8_t i) {
   return (int)cap.baselineData(i) - (int)cap.filteredData(i);
 }
 
+uint32_t touchClock=100000;
 bool readBlock(uint8_t reg, uint8_t *data, uint8_t count) {
   Wire.beginTransmission(0x5A);
   Wire.write(reg);
@@ -455,7 +456,7 @@ uint16_t readPads() {
   uint8_t filtered[24], baseline[12];
   if (!readBlock(MPR121_FILTDATA_0L, filtered, 24) ||
       !readBlock(MPR121_BASELINE_0, baseline, 12)) {
-    Wire.setClock(100000); // Fall back for longer wiring.
+    touchClock=100000; Wire.setClock(touchClock); // Fall back for longer wiring.
     activePads=padFilter.failed(activePads,micros());
     return activePads;
   }
@@ -493,7 +494,7 @@ void calibrateTouchPads() {
   activePads = 0;
   isBlowing = false;
   if (!cap.begin(0x5A, &Wire, 5, 3)) return;
-  Wire.setClock(400000);
+  touchClock=400000; Wire.setClock(touchClock);
   delay(1200);
   int sums[12] = {};
   for (int sample = 0; sample < 32; ++sample) {
@@ -566,9 +567,12 @@ void processFrame(const uint8_t *d, size_t length, bool ble) {
         frame[18]=Motion::calStatus>>4;frame[19]=Motion::calStatus&15;
         n=21;
       }else{
+        // GET 40 also lets Configurator retry after a failed or late startup.
+        if(cmd==40 && !Motion::found && !isBlowing && !droneActive)Motion::begin();
         frame[9]=!Motion::found?4:cmd==40?0:Motion::edit(cmd,d+9);
         memcpy(frame+10,Motion::cfg,Motion::N);
-        frame[30]=Motion::addr;
+        frame[30]=Motion::modelCode();
+        if(!Motion::found && cmd==40)Motion::diagnostics(frame+10);
       }
       frame[n-1]=247;
       replyFrame(ble,frame,n);
@@ -596,7 +600,7 @@ void processFrame(const uint8_t *d, size_t length, bool ble) {
 #endif
     // GET 7 returns only the firmware version. PC9 settings stay unchanged.
     if (cmd==1 && length==10 && d[8]==7) {
-      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,15,18,0xf7};
+      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,15,20,0xf7};
       replyFrame(ble,info,sizeof(info));
       return;
     }

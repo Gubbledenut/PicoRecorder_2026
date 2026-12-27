@@ -1,12 +1,12 @@
-# PicoRFplus_Recorder v15.18 • XIAO nRF52840 Plus
+# PicoRFplus_Recorder v15.20 • XIAO nRF52840 Plus
 
 USB and Bluetooth MIDI recorder with three fingering profiles, touch or breath activation and nine switches. Use Configurator’s speaker button or an external MIDI instrument for sound. This build has no onboard playback.
 
 [Wiring PDF with joystick on sheet 5 and motion on sheet 6](PicoRecorder-nRF52840-Plus-wiring.pdf) · [Main sketch](PicoRFplus_Recorder.ino)
 
-## Optional motion control · MPU6050 or BNO055
+## Optional motion control · MPU6050, ICM-20689 or BNO055
 
-PicoRFplus_Recorder 15.18 works with or without the sensor. No extra library, build flag or extra analogue input is required. Motion and gestures start off. Fit one sensor before powering up. Startup checks 0x28 and 0x29 for a BNO055 first, then 0x68 and 0x69 for an MPU6050. The first recognised sensor is used. Swapping sensor families keeps the saved mappings but clears the active reference and disables motion until recalibrated. A missing sensor leaves the normal switches, joystick and fingering available. The wiring PDF has a motion sheet on page 6.
+PicoRFplus_Recorder 15.20 works with or without the sensor. No extra library, build flag or extra analogue input is required. Motion and gestures start off. Fit one sensor before powering up. Startup checks 0x28 and 0x29 for a BNO055 first, then 0x68 and 0x69 for an MPU6050 or ICM-20689. The first recognised sensor is used. Swapping sensor families keeps the saved mappings but clears the active reference and disables motion until recalibrated. A missing sensor leaves the normal switches, joystick and fingering available. The wiring PDF has a motion sheet on page 6.
 
 ### Connect and mount
 
@@ -18,12 +18,12 @@ Disconnect USB and any battery. Use a breakout that supports a 3.3 V supply and 
 | GND | GND |
 | SDA | D4 / SDA, shared with MPR121 |
 | SCL | D5 / SCL, shared with MPR121 |
-| MPU6050 AD0 | GND for 0x68 or 3V3 for 0x69 |
+| MPU6050 / ICM-20689 AD0 | GND for 0x68 or 3V3 for 0x69 |
 | BNO055 ADR / COM3 | Low for 0x28 or high for 0x29, usually set by the board |
 
 Keep the existing D0 breath divider and switch wiring. The motion sensor needs neither the joystick nor its row changes. Keep `USE_JOYSTICK 0` for the original switch matrix. If your joystick is already wired with the D11/D12 rows, continue using `USE_JOYSTICK 1`.
 
-**MPU6050** — Leave INT, XDA and XCL disconnected. AD0 high selects 0x69.
+**MPU6050 / ICM-20689** — Leave INT, XDA and XCL disconnected. AD0 high selects 0x69.
 
 **BNO055** — Use a breakout set to I²C (PS0 and PS1 low). Keep the board’s default address strap or use its ADR jumper for 0x29. Leave reset inactive according to the module instructions. No interrupt wire is needed. Confirm that VIN accepts 3.3 V. Do not feed the output of a breakout regulator. Avoid magnets, speakers and steel fixings near the sensor when using compass mode.
 
@@ -31,11 +31,15 @@ Join SDA to SDA and SCL to SCL in parallel. Keep the branch short. The touch boa
 
 ### Set up and play
 
-1. Upload the 15.18 sketch with the same pressure sensor and joystick build choices you use now. Reconnect in OpenPipe Configurator 26.2.50 over USB MIDI or Bluetooth MIDI. Select **PicoRecorder nRF**. The RF Plus stores motion calibration and assignments separately from joystick and breath settings.
+1. Upload the 15.20 sketch with the same pressure sensor and joystick build choices you use now. Reconnect in OpenPipe Configurator 26.2.52 over USB MIDI or Bluetooth MIDI. Select **PicoRecorder nRF**. The RF Plus stores motion calibration and assignments separately from joystick and breath settings.
 2. Expand **Motion control** and check the displayed model and address. The dot and readings work with output off. If the panel is missing, confirm the two versions, 3.3 V supply, common ground, SDA/SCL and the address strap. Power cycle after correcting wiring.
 3. In playing position, stop blowing, release the switches, stop Drone Hold and release playing contacts in Touch mode. Hold the instrument still, wait for readings and press **Calibrate position**. This sets neutral pitch and roll and measures the resting turn rate. Calibrate again if the playing angle changes.
 4. Tick **Enable motion control** and choose **Apply motion**. Hold one note. Slowly raise the bell, roll the body and sweep it sideways in turn. Use **Invert** if an axis runs backwards. With the stick centred, use modest movements first.
 5. Choose **Save motion as default** to keep the settings and reference position through power loss. Apply and switch calibration alone are temporary. To remove the effect, untick Enable and save again.
+
+### RF Plus motion diagnostics
+
+Firmware 15.20 retries missed probes at 100 kHz. Open **Motion control → Sensor unavailable** in Configurator 26.2.52, stop playing and choose **Scan again**. The firmware checks the two BNO055 addresses and both MPU6050 addresses. The MPU6050 normally returns chip ID 0x68 at address 0x68 or 0x69. ID 0x98 identifies an ICM-20689-compatible device. It uses the same four signal and power connections and supports six-axis mode. Recalibrate after changing sensors. An unexpected ID is reported without writing configuration registers to that device. If neither address responds, switch off before checking the four module connections and AD0. Reconnect power after wiring changes.
 
 ### BNO055 mode selection
 

@@ -1,17 +1,17 @@
 #pragma once
 /*
- * PicoRFplus_Recorder v15.18 | Wiring reference only
+ * PicoRFplus_Recorder v15.20 | Wiring reference only
  * Set options in PicoRFplus_Recorder.ino. Use USB power and common ground.
  * D0 breath via 10k / 15k divider. D4/D5 I2C for MPR121.
  *
  * OPTIONAL MOTION | Fit one 3.3 V compatible breakout before startup.
  * VCC/VIN -> 3V3, GND -> GND. Use only 3.3 V I2C pull-ups.
  * SDA -> D4 and SCL -> D5 in parallel with MPR121 at 0x5A.
- * MPU6050: AD0 low 0x68, high 0x69. Leave INT, XDA and XCL open.
+ * MPU6050 / ICM-20689: AD0 low 0x68, high 0x69. Leave INT, XDA and XCL open.
  * BNO055: I2C mode, ADR low 0x28 or high 0x29. Check module straps.
  * Rigid mounting: +X towards bell, +Z out through front finger holes.
  * No joystick or switch rewiring required for motion. Starts disabled.
- * Configurator 26.2.50 > Motion control > calibrate still, enable, save.
+ * Configurator 26.2.52 > Motion control > calibrate still, enable, save.
  * With motion enabled, SW5 pauses and SW6 recalibrates by default.
  * See README.md and wiring sheet 6 for modes and gesture controls.
  *

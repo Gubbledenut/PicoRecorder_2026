@@ -1,9 +1,27 @@
 #pragma once
-// MPU6050 or BNO055. Separate from the normal settings, joystick and breath calibration.
+// MPU6050, ICM-20689 or BNO055. Separate from the normal settings, joystick and breath calibration.
 // Settings and signed tenths are encoded as 7-bit bytes for USB and BLE.
 namespace Motion {
 uint8_t addr=0x68,calStatus=0;
-bool bno=false;
+bool bno=false,icm=false,slow=false;
+uint8_t storageTag(){return bno?0xC2:icm?0xC3:0xC1;}
+// Reserve 0x38/39 in the MIDI model byte for ICM at 0x68/69.
+// Retain the 32-byte six-axis response used by earlier configurators.
+uint8_t modelCode(){return icm?addr-0x30:addr;}
+uint8_t seen=0,identified=0,ids[4]={};
+// Status 4 uses otherwise unused settings bytes. All payload bytes are 7-bit.
+void diagnostics(uint8_t *p){
+  p[0]='D';p[1]=seen;p[2]=identified;
+  for(int i=0;i<4;i++){p[3+i*2]=ids[i]&127;p[4+i*2]=ids[i]>>7;}
+}
+bool identify(int index,uint8_t reg,uint8_t expected){
+  Wire.beginTransmission(addr);Wire.write(reg);
+  if(Wire.endTransmission(slow)!=0)return false;
+  seen|=1<<index;
+  if(Wire.requestFrom(addr,size_t(1))!=1)return false;
+  ids[index]=Wire.read();identified|=1<<index;
+  return ids[index]==expected || (index>=2 && ids[index]==0x98);
+}
 constexpr uint8_t N=20;
 enum Route {Off,Expression,Bend,Vibrato,Volume}; // 5+n sends CC n
 // Flags: enabled, invert pitch/roll/turn, calibrated, gestures, magnetic heading.
@@ -22,7 +40,7 @@ bool writeReg(uint8_t reg,uint8_t val){
 }
 bool readRegs(uint8_t reg,uint8_t *p,uint8_t n){
   Wire.beginTransmission(addr);Wire.write(reg);
-  if(Wire.endTransmission(false)!=0 || Wire.requestFrom(addr,n)!=n)return false;
+  if(Wire.endTransmission(slow)!=0 || Wire.requestFrom(addr,n)!=n)return false;
   for(int i=0;i<n;i++)p[i]=Wire.read();
   return true;
 }
@@ -66,12 +84,12 @@ bool readMotion(const char *path,uint8_t *record){
   if(!f.open(path,FILE_O_READ))return false;
   bool ok=f.size()==N+2 && f.read(record,N+2)==N+2;
   f.close();
-  return ok && (record[N]==0xC1 || record[N]==0xC2) && record[N+1]==checksum(record);
+  return ok && (record[N]==0xC1 || record[N]==0xC2 || record[N]==0xC3) && record[N+1]==checksum(record);
 }
 bool saveMotion(const uint8_t *p){
   if(!storageReady)return false;
   uint8_t record[N+2],verify[N+2];
-  memcpy(record,p,N);record[N]=bno?0xC2:0xC1;record[N+1]=checksum(p);
+  memcpy(record,p,N);record[N]=storageTag();record[N+1]=checksum(p);
   File f(InternalFS);
   if(!f.open("/motion.tmp",FILE_O_WRITE))return false;
   bool ok=f.truncate(0) && f.seek(0) && f.write(record,N+2)==N+2;
@@ -79,20 +97,26 @@ bool saveMotion(const uint8_t *p){
   return ok && readMotion("/motion.tmp",verify) && !memcmp(record,verify,N+2)
     && InternalFS.rename("/motion.tmp","/motion.bin");
 }
-void begin(){
-  found=bno=false;
-  uint8_t id=0;
+void probe(){
+  found=bno=icm=false;
   for(uint8_t candidate=0x28;candidate<=0x29;++candidate){
     addr=candidate;
-    if(readRegs(0,&id,1) && id==0xA0){bno=true;break;}
+    if(identify(candidate-0x28,0,0xA0)){bno=true;break;}
   }
   if(!bno){
     for(uint8_t candidate=0x68;candidate<=0x69;++candidate){
       addr=candidate;
-      if(readRegs(0x75,&id,1) && id==0x68){found=true;break;}
+      if(identify(2+candidate-0x68,0x75,0x68)){
+        icm=ids[2+candidate-0x68]==0x98;
+        found=true;break;
+      }
     }
     if(!found)return;
-    found=writeReg(0x6B,1)&&writeReg(0x1A,3)&&writeReg(0x19,9)&&
+    if(!writeReg(0x6B,1)){found=false;return;}
+    delay(icm?100:30); // Allow the gyro to settle after wake.
+    // ICM-20689 DS-000143: enable all axes and the accelerometer DLPF.
+    if(icm && (!writeReg(0x6C,0)||!writeReg(0x1D,3))){found=false;return;}
+    found=writeReg(0x1A,3)&&writeReg(0x19,9)&&
           writeReg(0x1B,0)&&writeReg(0x1C,0);
     if(!found)return;
   }
@@ -100,13 +124,27 @@ void begin(){
   if(readMotion("/motion.bin",p)){
     const uint8_t tag=p[N];
     // Keep mappings when swapping sensor families, discard the old reference.
-    if((tag==0xC2)!=bno){
+    if(tag!=storageTag()){
       p[0]&=~(1|16|64);
       for(int i=0;i<3;i++)pack(p+14+2*i,0);
     }
     if(valid(p))memcpy(cfg,p,N);
   }
   if(bno)found=setFusion(heading());
+}
+void begin(){
+  ready=paused=watching=false;errors=seen=identified=0;
+  cfg[0]=0;
+  slow=false;
+  probe();
+  if(!found){
+    // Try a STOP between register selection and read on the second pass.
+    delay(5);
+    slow=true;
+    Wire.setClock(100000);
+    probe();
+    Wire.setClock(touchClock);
+  }
 }
 void route(int i,int v){
   int a=cfg[i+1];
@@ -188,7 +226,11 @@ void tick(){
   // One burst per frame. BNO page 0 0x16..0x35 includes gyro, heading,
   // linear acceleration, fused gravity and calibration status.
   uint8_t b[32];
-  if(!(bno?readRegs(0x16,b,32):readRegs(0x3B,b,14))){
+  if(slow)Wire.setClock(100000);
+  bool ok=bno?readRegs(0x16,b,32):readRegs(0x3B,b,14);
+  if(slow)Wire.setClock(touchClock);
+  if(!ok){
+    if(!slow){slow=true;return;}
     if(++errors>=3){clear();found=false;ready=false;}
     return;
   }
