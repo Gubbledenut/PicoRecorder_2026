@@ -4,6 +4,19 @@
  * Edit build options in Pico2w_Recorder.ino. P numbers are physical Pico pins.
  * Power off before wiring. GPIO is 3.3 V only. Use common ground.
  *
+ * OPTIONAL MPU6050 OR BNO055 | Motion control, auto-detect on boot, initially off
+ * Disconnect power. Use a 3.3 V compatible breakout with 3.3 V pull-ups.
+ * Fit one 3.3 V compatible breakout. VCC/VIN -> 3V3 OUT P36, GND -> P38.
+ * MPU6050: AD0 -> GND (0x68) or 3V3 (0x69). INT, XDA and XCL unused.
+ * BNO055: use I2C mode. ADR low (0x28) or high (0x29). Leave its
+ * factory straps if set for I2C. Keep reset inactive per breakout guide.
+ * SDA -> GP4 P6, SCL -> GP5 P7 in parallel with the MPR121.
+ * Never apply 5 V to the I2C lines.
+ * Mount +X toward the bell, +Z out through the front finger holes.
+ * Configurator 26.2.48 > Motion control > calibrate still, enable, apply,
+ * then save. SW5 pauses, SW6 re-centres while enabled by default.
+ * See README.md and wiring PDF page 6 for defaults and quick gestures.
+ *
  * THUMB JOYSTICK | USE_JOYSTICK 1, USE_AUDIO_POTS 0
  * Core Electronics COM-09426. Nub facing you, pads along bottom towards
  * your chest. Read left to right. Pin 4 is nearest the mounting holes.

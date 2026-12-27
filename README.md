@@ -3,7 +3,7 @@ MIDI Baroque recorder firmware for Raspberry Pi Pico 2 W and Seeed Studio XIAO b
 
 | Board | Sketch | Version | Wiring |
 | --- | --- | --- | --- |
-| Raspberry Pi Pico 2 W · USB, BLE and Wi-Fi | [Pico2w_Recorder](Pico2w_Recorder/Pico2w_Recorder.ino) | 15.17 | [Joystick and wiring](Pico2w_Recorder/README.md) |
+| Raspberry Pi Pico 2 W · USB, BLE and Wi-Fi | [Pico2w_Recorder](Pico2w_Recorder/Pico2w_Recorder.ino) | 15.18 | [Motion, joystick and wiring](Pico2w_Recorder/README.md) |
 | XIAO nRF52840 Plus | [PicoRFplus_Recorder](PicoRFplus_Recorder/PicoRFplus_Recorder.ino) | 15.17 | [Wiring](PicoRFplus_Recorder/PicoRecorder-nRF52840-Plus-wiring.pdf) |
 | XIAO RP2040 | [PicoRP2040_Recorder](PicoRP2040_Recorder/PicoRP2040_Recorder.ino) | 14.1 | [Wiring](PicoRP2040_Recorder/XIAORecorder-wiring.pdf) |
 

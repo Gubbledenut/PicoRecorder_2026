@@ -14,7 +14,7 @@ input,select{width:100%;background:#122421;color:white;margin-top:5px}button{cur
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
 footer{background:#101918;position:sticky;bottom:0;padding:10px 0}p{line-height:1.4}#result{display:block;margin:8px 0}
 input[type=range]{width:100%;accent-color:#88e9bc;padding:0}</style></head><body>
-<header><h1>Pico 2W Wireless</h1><small>Recorder · v15.17</small></header>
+<header><h1>Pico 2W Wireless</h1><small>Recorder · v15.18</small></header>
 <div id="status" role="status">Connecting…</div>
 <section><div class="row"><strong id="note">—</strong><span id="pressure"></span></div>
 <progress id="meter" max="4095" value="0"></progress>

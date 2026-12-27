@@ -1,5 +1,5 @@
 /*
- * Pico2w_Recorder v15.17 - USB MIDI + Wi-Fi and BLE + optional TLV320DAC3100 (v14 base - Breath input protection, button monitor, OpenPipe configuration, Fast scan, Baroque fingerings with bell override and transition filtering)
+ * Pico2w_Recorder v15.18 - USB MIDI + Wi-Fi and BLE + optional TLV320DAC3100 (v14 base - Breath input protection, button monitor, OpenPipe configuration, Fast scan, Baroque fingerings with bell override and transition filtering)
  * Raspberry Pi Pico W / Pico 2 W Port of KOOP Instruments Teensycorder
  *
  * Original Teensycorder © 2020 Michael Koopman, KOOP Instruments
@@ -14,6 +14,8 @@
 // Edit the number on each #define line. Save, verify and upload to Pico 2 W.
 // Open Wiring.h in the Arduino tab list for connections. No settings there.
 
+// Optional MPU6050 or BNO055 shares GP4/GP5. No build flag needed.
+// Calibrate and enable in Configurator > Motion control. See Wiring.h.
 // USB MIDI always runs. Default: Wi-Fi + BLE MIDI. Saved modes take priority.
 // Select this recorder over USB in Configurator for its password and
 // next boot mode. In Wi-Fi mode open http://192.168.4.1 on that network.
@@ -365,7 +367,14 @@ void sendDualNoteOff(uint8_t note) {
 }
 
 uint8_t modWheel=0,joyExpression=127,joyVolume=127;
+// Mix manual and motion sources so releasing one restores the other.
+int manualBend=0,motionBend=0;
+uint8_t manualCC[128]={};
+int motionCC[128]={};
 void sendDualCC(uint8_t controller, uint8_t value) {
+  manualCC[controller]=value;
+  if(controller==7||controller==11)value=(int(value)*(127+motionCC[controller])+63)/127;
+  else if(motionCC[controller]>value)value=motionCC[controller];
   if(controller==1)modWheel=value;
   if(controller==11)joyExpression=value;
   if(controller==7)joyVolume=value;
@@ -376,6 +385,8 @@ void sendDualCC(uint8_t controller, uint8_t value) {
 
 int wifiBend = 0;
 void sendDualPitchBend(int bendOffset) {
+  manualBend=bendOffset;
+  bendOffset=constrain(bendOffset+motionBend,-8192,8191);
   wifiBend = bendOffset;
   // Control Surface Pitch Bend expects 14-bit unsigned value (0..16383, center = 8192)
   uint16_t bend14 = constrain(8192 + bendOffset, 0, 16383);
@@ -603,7 +614,9 @@ void triggerAuxAction(int mode,bool pressed);
 #if USE_JOYSTICK
 #include "ThumbJoystick.h"
 #endif
+#include "Motion.h"
 uint8_t bendSpan(){
+  if(Motion::found && (Motion::cfg[0]&1))return Motion::cfg[7];
 #if USE_JOYSTICK
   if(Thumb::cfg[0]&1)return Thumb::cfg[6];
 #endif
@@ -617,6 +630,27 @@ struct RecorderCallbacks : MIDI_Callbacks {
     const uint8_t header[]={0xf0,0x7d,0x4f,0x50,0x26,1};
     if (msg.length<10 || memcmp(d,header,6) || d[msg.length-1]!=0xf7) return;
     uint8_t cmd=d[6], result=0;
+    if(cmd>=40 && cmd<=45 && d[8]=='M'){
+      if(msg.length!=((cmd==41||cmd==42)?24:cmd==45?11:10))return;
+      uint8_t frame[12+Motion::N]={240,125,79,80,38,1,uint8_t(cmd|64),d[7],'M',0};
+      int n=sizeof(frame);
+      if(cmd==44){
+        Motion::watch=millis();Motion::watching=true;
+        frame[9]=!Motion::found?4:!Motion::ready?5:0;
+        for(int i=0;i<3;i++)Motion::pack(frame+10+2*i,lroundf(Motion::filtered[i]*10));
+        frame[16]=Motion::active();frame[17]=millis()-Motion::gestureTime<500?Motion::gesture:0;
+        frame[18]=Motion::calStatus>>4;frame[19]=Motion::calStatus&15;
+        n=21;
+      }else{
+        frame[9]=!Motion::found?4:cmd==40?0:Motion::edit(cmd,d+9);
+        memcpy(frame+10,Motion::cfg,Motion::N);
+        frame[30]=Motion::addr;
+      }
+      frame[n-1]=247;
+      if(&port==&midi_usb)midi_usb.sendSysEx(frame,n);
+      else if(midi_ble)midi_ble->sendSysEx(frame,n);
+      return;
+    }
 #if USE_JOYSTICK
     // Private joystick commands do not change PC9..PC15 or Wi-Fi discovery.
     if(cmd>=35 && cmd<=39 && d[8]=='J'){
@@ -652,7 +686,7 @@ struct RecorderCallbacks : MIDI_Callbacks {
     }
     // GET 7 returns only the firmware version. PC9 settings stay unchanged.
     if (cmd==1 && msg.length==10 && d[8]==7) {
-      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,15,17,0xf7};
+      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,15,18,0xf7};
       if (&port==&midi_usb) midi_usb.sendSysEx(info);
       else if (midi_ble) midi_ble->sendSysEx(info);
       return;
@@ -736,11 +770,13 @@ void setup() {
   Wire.setSDA(I2C_SDA_PIN);
   Wire.setSCL(I2C_SCL_PIN);
   Wire.begin();
+  manualCC[7]=manualCC[11]=127;
 
   MIDI_Interface::beginAll();
 
   // Short delay so power and hand movement settle before calibrating MPR121
-  delay(600);
+  delay(700); // Allow BNO055 cold boot before reading chip ID.
+  Motion::begin();
 
   Serial.begin(115200);
   calibrateTouchPads();
@@ -849,6 +885,7 @@ constexpr uint8_t AUX_PANIC = 10;
 uint8_t activeCCButtons = 0;
 
 void midiPanic() {
+  Motion::clear();
 #if USE_JOYSTICK
   Thumb::release();
 #endif
@@ -867,6 +904,7 @@ void midiPanic() {
   sendDualCC(64,0);
   sendDualCC(65,0);
   sendDualCC(123,0); // All Notes Off
+  manualCC[7]=manualCC[11]=joyExpression=joyVolume=127;
   sendDualCC(121,0); // Reset All Controllers
   sendDualPitchBend(0);
   sendDualCC(1,0);
@@ -896,7 +934,7 @@ void normalButton(int i,bool down) {
   if(i<4) {
     const int offsets[4]={12,-12,1,-1};
     if(down) transpose=constrain(transpose+offsets[i],-60,67);
-  } else if(i<8) handleAux((i-2)%4,down);
+  } else if(i<8 && !Motion::button(i-3,down)) handleAux((i-2)%4,down);
 }
 void handleButtons() {
   static uint32_t changed[9]={};
@@ -1016,7 +1054,7 @@ void scanRecorder() {
       return;
     }
     lastMatch = millis();
-    int targetNote = matched;
+    int targetNote = matched + Motion::noteOffset();
     targetNote = constrain(targetNote, 0, 127);
 
     if (!isBlowing) {
@@ -1086,6 +1124,7 @@ static void updateAudioPots() {
 void loop() {
   if(USE_DAC) serviceRecorderAudio();
   scanRecorder();
+  Motion::tick();
 #if USE_JOYSTICK
   Thumb::tick();
 #endif

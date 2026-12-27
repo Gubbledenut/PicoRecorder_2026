@@ -1,6 +1,79 @@
-# Pico2w_Recorder v15.17
+# Pico2w_Recorder v15.18
 
-Open [Pico2w_Recorder.ino](Pico2w_Recorder.ino) in Arduino IDE. Keep the entire folder together. See the [wiring guide with joystick pinout](Pico2w-Wiring.pdf) and [pin reference](Wiring.h).
+Open [Pico2w_Recorder.ino](Pico2w_Recorder.ino) in Arduino IDE. Keep the entire folder together. See the [wiring guide with joystick and motion pinouts](Pico2w-Wiring.pdf) and [pin reference](Wiring.h).
+
+## Optional motion control · MPU6050 or BNO055
+
+Pico2w_Recorder 15.18 works with or without the sensor. No library, build flag or extra analogue input is required. Motion and gestures start off. Fit one sensor before powering up. Startup checks 0x28 and 0x29 for a BNO055 first, then 0x68 and 0x69 for an MPU6050. The first recognised sensor is used. Swapping sensor families keeps the saved mappings but clears the active reference and disables motion until recalibrated. A missing sensor leaves the normal switches, joystick and fingering available. The wiring PDF has a motion sheet on page 6.
+
+### Connect and mount
+
+Disconnect USB and any battery. Use a breakout that supports a 3.3 V supply and 3.3 V logic. Check the actual module labels. Some boards have an input regulator. Verify its supply requirements and the I²C pull-up voltage before connecting. Never pull SDA or SCL up to 5 V.
+
+| Either breakout | Pico 2 W | Physical pin |
+| --- | --- | --- |
+| VCC or VIN (check breakout) | 3V3 OUT | 36 |
+| GND | GND | 38 |
+| SDA | GP4, shared with MPR121 SDA | 6 |
+| SCL | GP5, shared with MPR121 SCL | 7 |
+| MPU6050 only · AD0 | GND for 0x68 | 38 |
+| BNO055 only · ADR / COM3 | Low for 0x28, typically the default strap | GND if required |
+
+**MPU6050** — Leave INT, XDA and XCL disconnected. AD0 high selects 0x69.
+
+**BNO055** — Use a breakout set to I²C (PS0 and PS1 low). Keep the board’s default address strap or use its ADR jumper for 0x29. Leave reset inactive according to the module instructions. No interrupt wire is needed. Confirm that VIN accepts 3.3 V. Do not feed the output of a breakout regulator. Avoid magnets, speakers and steel fixings near the sensor when using compass mode.
+
+Join SDA to SDA and SCL to SCL in parallel. Keep the branch short. The touch board stays at 0x5A. Check for existing pull-ups on both boards before adding resistors. Mount the sensor rigidly inside the recorder with its **+X arrow towards the bell** and **+Z out through the front finger holes**. The board plane runs along the body. Use the axis markings because pin rows vary. Keep the board dry and insulate the solder pads. If +X is sideways, remount it. Invert reverses direction only.
+
+### Set up and play
+
+1. Upload the 15.18 sketch with the same pressure sensor, audio and joystick build choices you use now. Reconnect in OpenPipe Configurator 26.2.48 over USB MIDI or Bluetooth MIDI. Use the full Configurator to edit motion. The Pico’s own Wi-Fi player follows the saved settings.
+2. Expand **Motion control** and check the displayed model and address. The dot and readings work with output off. If the panel is missing, confirm the two versions, 3.3 V supply, common ground, SDA/SCL and the address strap. Power cycle after correcting wiring.
+3. In playing position, stop blowing, release the switches, stop Drone Hold and release playing contacts in Touch mode. Hold the instrument still, wait for readings and press **Calibrate position**. This sets neutral pitch and roll and measures the resting turn rate. Calibrate again if the playing angle changes.
+4. Tick **Enable motion control** and choose **Apply motion**. Hold one note. Slowly raise the bell, roll the body and sweep it sideways in turn. Use **Invert** if an axis runs backwards. With the stick centred, use modest movements first.
+5. Choose **Save motion as default** to keep the settings and reference position through power loss. Apply and switch calibration alone are temporary. To remove the effect, untick Enable and save again.
+
+### BNO055 mode selection
+
+The **six-axis** default uses the BNO055’s fused gravity vector for pitch and roll. Turn responds to angular speed, just as it does on the MPU6050. Start here for playing near speakers or metalwork.
+
+For a held sideways effect, choose **Nine-axis · compass heading**, then **Set sensor mode**. Stop playing before changing modes. This clears the current reference and disables motion. Slowly rotate the unit through several orientations until Configurator shows **Ready**. The firmware waits for system calibration above 0 and magnetometer calibration of at least 2 out of 3. If compass readiness drops, it releases the motion contribution until readings recover.
+
+Hold your normal playing direction, choose **Calibrate position**, enable motion and save. The Turn control now uses the shortest signed angle from that compass reference. For example, turn 20° and hold to sustain modulation, then face the original direction to release it. Assign Turn to pitch bend for a sustained directional bend and reassign Roll to avoid duplicate actions. Heading uses the same angle sensitivity as pitch and roll. Changing back to six-axis also needs a new reference.
+
+The recorder saves your playing reference and selected mode with **Save motion as default**. The BNO055 may need its own compass calibration again after power cycling. If the neutral direction changes, recalibrate the playing position. See the [Bosch BNO055 datasheet](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bno055-ds000.pdf) for sensor modes. The BNO055 uses clock stretching. If the shared bus causes missed touches, disconnect power and test the MPR121 alone before checking the wiring and pull-ups.
+
+### Default assignments
+
+| Control | Default | What you hear |
+| --- | --- | --- |
+| Pitch | Expression CC11 | Raise the bell for more level, lower it to fade. Centre is 96 of 127 to leave headroom. Breath still controls note onset. |
+| Roll | Pitch bend ±2 semitones | Roll left or right to bend. Return to neutral to restore pitch. Gently rocking the body gives manual vibrato. |
+| Turn | Modulation CC1 | Faster sideways turns in either direction add vibrato. Holding a new heading returns modulation to zero. In BNO055 compass mode, holding a heading offset sustains the effect. |
+| SW5 | Pause / resume | Temporarily removes the motion contribution. Your joystick stays active. |
+| SW6 | Recalibrate | Hold still in playing position and press once. Save in Configurator to retain it. |
+
+The motion switch selectors can use SW5–SW8 or **Unassigned**. With motion enabled they take priority over the usual switch actions, including when paused. Existing assignments return when motion is disabled. SW9 keeps panic and resets transposition.
+
+Each axis can be off, expression, volume (CC7), bend, vibrato or a custom CC from 0–119. CC2 stays reserved for breath. Use each active destination once. Custom CC needs a receiving instrument mapped to it. Vibrato and custom CC respond to magnitude, so reversing direction makes no audible difference for those assignments.
+
+Start with **50% sensitivity, 5° dead zone and Low smoothing**. At these settings pitch and roll reach full output at 35° from neutral. Speed-based Turn uses four times those numbers in degrees per second. Increase the dead zone for unwanted movement, raise sensitivity for less travel, or increase smoothing for a steadier but slower response. Near vertical, roll is less reliable because gravity is nearly parallel to the body.
+
+Motion and joystick bends add up to the shared limit. The motion bend range takes priority while enabled. Match your external synth to that range. Modulation and custom CC take the larger value. Expression and volume scale the manual level. Pausing motion removes its contribution.
+
+### Optional quick gestures
+
+Tick **Enable flicks and shakes** separately. Apply, test, then save if wanted. Leave it off for normal movement until the continuous controls feel comfortable.
+
+| Gesture | Preset | Effect |
+| --- | --- | --- |
+| Flick bell up | Octave up | Raises transposition by 12 semitones. |
+| Flick bell down | Octave down | Lowers transposition by 12 semitones. |
+| Shake | Trill | On a sounding note, alternates with a note two semitones higher for about 320 ms. |
+
+Each gesture also offers Off, semitone steps or a short grace note one semitone above the sounding note. Flicks use rotation about the sensor Y axis. Default threshold is 120°/s. Lower it for easier triggering. Shake detects a sudden change in total acceleration. Let the instrument settle for at least 0.55 s between gestures. Transposition persists until changed or reset with SW9. Grace notes and trills need a sounding note.
+
+If repeated reads fail, motion releases its outputs. Power off before checking wiring and restart to detect the sensor again. Register reference [TDK InvenSense MPU-6000/6050](https://invensense.tdk.com/wp-content/uploads/2015/02/MPU-6000-Register-Map.pdf).
 
 ## Right-thumb joystick
 
