@@ -14,7 +14,7 @@ input,select{width:100%;background:#122421;color:white;margin-top:5px}button{cur
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
 footer{background:#101918;position:sticky;bottom:0;padding:10px 0}p{line-height:1.4}#result{display:block;margin:8px 0}
 input[type=range]{width:100%;accent-color:#88e9bc;padding:0}</style></head><body>
-<header><h1>Pico 2W Wireless</h1><small>Recorder · v15.16</small></header>
+<header><h1>Pico 2W Wireless</h1><small>Recorder · v15.17</small></header>
 <div id="status" role="status">Connecting…</div>
 <section><div class="row"><strong id="note">—</strong><span id="pressure"></span></div>
 <progress id="meter" max="4095" value="0"></progress>
@@ -56,10 +56,11 @@ const pads=dots("pads","TL TR 1 2 3 4 5 6L 6R 7L 7R B".split(" ")),keys=dots("ke
 function paint(list,mask){list.forEach((x,i)=>x.classList.toggle("on",!!(mask&(1<<i))))}
 const speaker=el("speaker"),info=el("soundInfo");
 let ctx,bank,link,frame,watch,run=0,voices=[];
-function voice(i,n,g,bend){
+function voice(i,n,g,bend,mod=0){
   const old=voices[i],t=ctx.currentTime;
   if(old && old.n!==n){
     old.vol.gain.setTargetAtTime(0,t,.003);
+    if(old.lfo)old.lfo.stop(t+.024);
     old.src.stop(t+.024);
     voices[i]=null;
   }
@@ -74,13 +75,19 @@ function voice(i,n,g,bend){
     voices[i]={n,src,vol,hz:sample.hz};
   }
   const v=voices[i];
+  if(mod && !v.lfo && ctx.createOscillator){
+    v.lfo=ctx.createOscillator();v.lfo.frequency.value=5.5;
+    v.depth=ctx.createGain();v.depth.gain.value=0;
+    v.lfo.connect(v.depth).connect(v.src.detune);v.lfo.start();
+  }
+  if(v.depth)v.depth.gain.setTargetAtTime(25*mod/127,t,.012);
   v.vol.gain.setTargetAtTime(g,t,.004);
   v.src.playbackRate.setTargetAtTime(440*2**((n+bend-69)/12)/v.hz,t,.003);
 }
 function mix(){
   if(!frame)return;
-  const [note,cc,drone,touch,lo,hi]=frame,m=el("master").value/100;
-  voice(0,note,1.62*m*(cc/127)**(touch?1:.4),((hi<<7)+lo-8192)/4096);
+  const [note,cc,drone,touch,lo,hi,mod=0,span=2,volume=127,expr=127]=frame,m=el("master").value/100;
+  voice(0,note,1.62*m*(volume/127)*(expr/127)*(cc/127)**(touch?1:.4),((hi<<7)+lo-8192)*span/8192,mod);
   voice(1,drone,.7*m*.35,0);
 }
 el("master").oninput=()=>{
@@ -129,7 +136,7 @@ speaker.onclick=async()=>{
     ws.onerror=ws.onclose=lost;
     watch=setTimeout(lost,4000);
     ws.onmessage=e=>{
-      if(link!==ws||e.data.byteLength!==6)return;
+      if(link!==ws||![6,10].includes(e.data.byteLength))return;
       if(!frame){speaker.textContent="🔊 Speaker on";info.textContent="Keep this page open while playing."}
       frame=new Uint8Array(e.data);mix();
       clearTimeout(watch);watch=setTimeout(lost,750);

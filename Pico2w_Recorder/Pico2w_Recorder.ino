@@ -1,5 +1,5 @@
 /*
- * Pico2w_Recorder v15.11 - USB/BLE + optional TLV320DAC3100 (v14 base - Breath input protection, button monitor, OpenPipe configuration, Fast scan, Baroque fingerings with bell override and transition filtering)
+ * Pico2w_Recorder v15.17 - USB MIDI + Wi-Fi and BLE + optional TLV320DAC3100 (v14 base - Breath input protection, button monitor, OpenPipe configuration, Fast scan, Baroque fingerings with bell override and transition filtering)
  * Raspberry Pi Pico W / Pico 2 W Port of KOOP Instruments Teensycorder
  *
  * Original Teensycorder © 2020 Michael Koopman, KOOP Instruments
@@ -14,6 +14,11 @@
 // Edit the number on each #define line. Save, verify and upload to Pico 2 W.
 // Open Wiring.h in the Arduino tab list for connections. No settings there.
 
+// USB MIDI always runs. Default: Wi-Fi + BLE MIDI. Saved modes take priority.
+// Select this recorder over USB in Configurator for its password and
+// next boot mode. In Wi-Fi mode open http://192.168.4.1 on that network.
+// Select All connections to use both radios. Save and power cycle once.
+// Use the saved HTTPS Configurator for offline playback. Off leaves only USB MIDI.
 // 1. BREATH SENSOR | Choose the fitted 5 V sensor, even in touch mode.
 // 1 = MPX5010GP, 0-10 kPa. Initial onset 210, full blow 1050.
 // 2 = XGZP6847A, 0-5 kPa, 0.5-4.5 V out. Initial onset 440, full blow 1600.
@@ -21,16 +26,31 @@
 // Choose Touch or Breath in Configurator.
 #define PRESSURE_SENSOR 2
 
+// 1 = extra Touch-mode filtering on held T1, T12 and 2 alone.
+// 0 = use v15.15 timing for comparison. First attacks are unchanged.
+#define FILTER_HIGH_NOTES 1
+
 // 2. LOCAL HEADPHONE AUDIO | Adafruit TLV320DAC3100, Traverso samples.
 // 1 = Run DAC alongside MIDI. MIDI continues if DAC detection fails.
-// 0 = Skip the DAC. Play via USB or Bluetooth MIDI. Both pots are ignored.
+// 0 = Skip the DAC. Play via USB, Bluetooth MIDI or Wi-Fi. Both pots are ignored.
 #define USE_DAC 0
 
-// 3. AUDIO CONTROLS | Set 0 unless BOTH 10k linear pots are wired.
+// 3. THUMB JOYSTICK | Option 1 adds X GP27 / Y GP28 and keeps all 9 switches.
+// 1 = available in Configurator. Calibrate, enable and save there before use.
+// 0 = no joystick. Select 0 before enabling the two audio pots.
+#define USE_JOYSTICK 1
+#if (USE_JOYSTICK != 0 && USE_JOYSTICK != 1)
+#error "Choose USE_JOYSTICK 0 or 1"
+#endif
+
+// 4. AUDIO CONTROLS | Set 0 unless BOTH 10k linear pots are wired.
 // 1 = Master scales both voices. Drone pot scales only Drone Hold.
 // 0 = No pot readings. Full master and half drone, subject to the DAC volume limit.
 // Start at low volume. Assign Drone Hold to a programmable switch to use it.
 #define USE_AUDIO_POTS 0
+#if USE_JOYSTICK && USE_AUDIO_POTS
+#error "GP27/GP28 are shared. Choose joystick OR audio pots."
+#endif
 
 #if (USE_DAC != 0 && USE_DAC != 1) || (USE_AUDIO_POTS != 0 && USE_AUDIO_POTS != 1)
 #error "Accessory options must be 0 or 1"
@@ -101,7 +121,9 @@ const int MOD_WHEEL_AMOUNT  = 90;   // Range: 0 to 127 (CC 1 vibrato depth when 
 
 // --- Dual MIDI Interfaces (Simultaneous Wired USB MIDI + Wireless BLE MIDI) ---
 USBMIDI_Interface midi_usb;
-BluetoothMIDI_Interface midi_ble;
+BluetoothMIDI_Interface *midi_ble = nullptr;
+bool bleNotePending = false;
+static bool bleReady() { return midi_ble && midi_ble->isConnected(); }
 
 // --- MPR121 Software Self-Calibrating Touch Setup ---
 Adafruit_MPR121 cap = Adafruit_MPR121();
@@ -333,32 +355,38 @@ Channel getCSChannel() {
 void sendDualNoteOn(uint8_t note, uint8_t velocity) {
   MIDIAddress addr { note, getCSChannel() };
   midi_usb.sendNoteOn(addr, velocity);
-  midi_ble.sendNoteOn(addr, velocity);
+  if (bleReady()) { midi_ble->sendNoteOn(addr, velocity); bleNotePending = true; }
 }
 
 void sendDualNoteOff(uint8_t note) {
   MIDIAddress addr { note, getCSChannel() };
   midi_usb.sendNoteOff(addr, 0);
-  midi_ble.sendNoteOff(addr, 0);
+  if (bleReady()) { midi_ble->sendNoteOff(addr, 0); bleNotePending = true; }
 }
 
+uint8_t modWheel=0,joyExpression=127,joyVolume=127;
 void sendDualCC(uint8_t controller, uint8_t value) {
+  if(controller==1)modWheel=value;
+  if(controller==11)joyExpression=value;
+  if(controller==7)joyVolume=value;
   MIDIAddress addr { controller, getCSChannel() };
   midi_usb.sendControlChange(addr, value);
-  midi_ble.sendControlChange(addr, value);
+  if (bleReady()) midi_ble->sendControlChange(addr, value);
 }
 
+int wifiBend = 0;
 void sendDualPitchBend(int bendOffset) {
+  wifiBend = bendOffset;
   // Control Surface Pitch Bend expects 14-bit unsigned value (0..16383, center = 8192)
   uint16_t bend14 = constrain(8192 + bendOffset, 0, 16383);
   midi_usb.sendPitchBend(getCSChannel(), bend14);
-  midi_ble.sendPitchBend(getCSChannel(), bend14);
+  if (bleReady()) midi_ble->sendPitchBend(getCSChannel(), bend14);
 }
 
 void sendDualProgramChange(uint8_t program) {
   MIDIAddress addr { program, getCSChannel() };
   midi_usb.sendProgramChange(addr);
-  midi_ble.sendProgramChange(addr);
+  if (bleReady()) midi_ble->sendProgramChange(addr);
 }
 
 // Keep hands clear while the MPR121 establishes its baseline.
@@ -378,6 +406,7 @@ int decodeResponse(int v){
 int touchLevel=5, graceMs=30, profile=STARTUP_PROFILE;
 int rest[12], drops[12];
 uint16_t activePads = 0;
+uint32_t padReadErrors = 0;
 
 // Filter each electrode separately, before looking up a fingering.
 // No blocking delay. A firm attack is accepted on its first scan.
@@ -394,6 +423,8 @@ struct TouchFilter {
     // Dropping one of T + 1 can also create a valid neighbouring note.
     // Time these lifts from the first low scan, independent of I2C speed.
     const bool sparse = touchOnly && isBlowing && mask && !(mask & ~0x000f);
+    const bool guarded = FILTER_HIGH_NOTES && sparse &&
+      (mask == (THUMB_BOTH|F1) || mask == (THUMB_BOTH|F1|F2) || mask == F2);
     for(int i=0;i<12;i++){
       const uint16_t bit=1u<<i;
       const int level=signal[i];
@@ -405,14 +436,16 @@ struct TouchFilter {
           if (!count[i]) lowSince[i]=now;
           if (count[i]<4) ++count[i];
           const bool clean = level<=threshold-4 || level<=0;
-          const uint32_t guardUs = sparse ? (clean ? 7000u : 11000u) : 0u;
+          const uint32_t guardUs = guarded ? (clean ? 10000u : 16000u) :
+                                   sparse ? (clean ? 7000u : 11000u) : 0u;
           if (count[i] >= (clean ? 2 : 4) && uint32_t(now-lowSince[i]) >= guardUs) {
             mask &= ~bit;
             count[i]=0;
           }
         }
       }else if(level<threshold) count[i]=0;
-      else if(level>=threshold+3 || ++count[i]>=2){
+      // Confirm additions to a guarded note on a second scan.
+      else if((!guarded && level>=threshold+3) || ++count[i]>=2){
         mask |= bit;
         count[i]=0;
       }
@@ -445,6 +478,7 @@ uint16_t readPads() {
   uint8_t filtered[24], baseline[12];
   if (!readBlock(MPR121_FILTDATA_0L, filtered, 24) ||
       !readBlock(MPR121_BASELINE_0, baseline, 12)) {
+    ++padReadErrors;
     Wire.setClock(100000); // Fall back for longer wiring.
     activePads=padFilter.failed(activePads,micros());
     return activePads;
@@ -536,44 +570,98 @@ uint16_t visibleButtons() {
   return recentButtons;
 }
 
+// Both USB and the local web form use the same validation and EEPROM layout.
+uint8_t writeSettings(uint8_t cmd,uint8_t format,const uint8_t *data) {
+  uint8_t result=0;
+  if (!validConfig(data,format==12) || (format>=11 && data[10]>1) || (format==12 && !validExtra(data+11))) result=1;
+  else if (panicHeld || isBlowing || droneActive || portamentoOn || !digitalRead(BTN_LOW_TL) || !digitalRead(BTN_LOW_TR) || !digitalRead(BTN_LOW_BL) || !digitalRead(BTN_LOW_BR)) result=2;
+  else {
+    // Legacy PC9 writes leave the current mode alone.
+    if (format>=11 && touchOnly != (data[10]!=0)) {
+      touchOnly = data[10]!=0;
+      breathArmed = false;
+      restSamples = 0;
+    }
+    applyConfig(data);
+    if (format==12) memcpy(auxExtra,data+11,6);
+    if (cmd==33) {
+      uint8_t storage[19]={'P',12};
+      memcpy(storage+2,data,10);
+      storage[12]=touchOnly;
+      memcpy(storage+13,auxExtra,6);
+      EEPROM.put(0,storage);
+      tagCalibration(storage);
+      if (!EEPROM.commit()) result=3;
+    }
+  }
+  return result;
+}
+
+bool panicMuted = false;
+void midiPanic();
+void triggerAuxAction(int mode,bool pressed);
+#if USE_JOYSTICK
+#include "ThumbJoystick.h"
+#endif
+uint8_t bendSpan(){
+#if USE_JOYSTICK
+  if(Thumb::cfg[0]&1)return Thumb::cfg[6];
+#endif
+  return 2;
+}
+#include "Wireless.h"
+
 struct RecorderCallbacks : MIDI_Callbacks {
   void onSysExMessage(MIDI_Interface &port, SysExMessage msg) override {
     const uint8_t *d=msg.data;
     const uint8_t header[]={0xf0,0x7d,0x4f,0x50,0x26,1};
     if (msg.length<10 || memcmp(d,header,6) || d[msg.length-1]!=0xf7) return;
     uint8_t cmd=d[6], result=0;
+#if USE_JOYSTICK
+    // Private joystick commands do not change PC9..PC15 or Wi-Fi discovery.
+    if(cmd>=35 && cmd<=39 && d[8]=='J'){
+      const bool write=cmd==36||cmd==37;
+      if(msg.length!=(write?10+Thumb::N:10))return;
+      if(cmd==39){
+        int x=Thumb::axis[0]+1024,y=Thumb::axis[1]+1024;
+        uint8_t live[]={240,125,79,80,38,1,103,d[7],'J',uint8_t(x&127),uint8_t(x>>7),
+          uint8_t(y&127),uint8_t(y>>7),modWheel,uint8_t((wifiBend+8192)&127),
+          uint8_t((wifiBend+8192)>>7),247};
+        if(&port==&midi_usb)midi_usb.sendSysEx(live);
+        else if(midi_ble)midi_ble->sendSysEx(live);
+      }else{
+        uint8_t frame[11+Thumb::N]={240,125,79,80,38,1,uint8_t(cmd|64),d[7],'J',0};
+        if(cmd!=35)frame[9]=Thumb::edit(cmd,d+9);
+        memcpy(frame+10,Thumb::cfg,Thumb::N);frame[10+Thumb::N]=247;
+        if(&port==&midi_usb)midi_usb.sendSysEx(frame);
+        else if(midi_ble)midi_ble->sendSysEx(frame);
+      }
+      return;
+    }
+#endif
+    // Identify this model on BLE without disclosing the USB-only Wi-Fi credentials.
+    if (&port!=&midi_usb && midi_ble && msg.length==10 && cmd==1 && d[8]==8) {
+      const uint8_t model[]={0xf0,0x7d,0x4f,0x50,0x26,1,101,d[7],'P','C',15,'W',0xf7};
+      midi_ble->sendSysEx(model);
+      return;
+    }
+    // Wireless control is USB only. Never send the key over BLE.
+    if (&port==&midi_usb && msg.length==10 && ((cmd==1 && d[8]==8) || cmd==34)) {
+      radioReply(d[7],cmd==34 ? d[8] : 127);
+      return;
+    }
     // GET 7 returns only the firmware version. PC9 settings stay unchanged.
     if (cmd==1 && msg.length==10 && d[8]==7) {
-      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,15,11,0xf7};
+      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,15,17,0xf7};
       if (&port==&midi_usb) midi_usb.sendSysEx(info);
-      else midi_ble.sendSysEx(info);
+      else if (midi_ble) midi_ble->sendSysEx(info);
       return;
     }
     if (cmd==1 && msg.length==10 && (d[8]==3 || d[8]==5 || d[8]==6)) {
       // Read only.
     } else if ((cmd==32 || cmd==33) && d[8]=='P' && d[9]=='C' &&
                ((msg.length==22 && d[10]==9) || (msg.length==23 && d[10]==11) || (msg.length==29 && d[10]==12))) {
-      if (!validConfig(d+11,d[10]==12) || (d[10]>=11 && d[21]>1) || (d[10]==12 && !validExtra(d+22))) result=1;
-      else if (panicHeld || isBlowing || droneActive || portamentoOn || !digitalRead(BTN_LOW_TL) || !digitalRead(BTN_LOW_TR) || !digitalRead(BTN_LOW_BL) || !digitalRead(BTN_LOW_BR)) result=2;
-      else {
-        // Legacy PC9 writes leave the current mode alone.
-        if (d[10]>=11 && touchOnly != (d[21]!=0)) {
-          touchOnly = d[21]!=0;
-          breathArmed = false;
-          restSamples = 0;
-        }
-        applyConfig(d+11);
-        if (d[10]==12) memcpy(auxExtra,d+22,6);
-        if (cmd==33) {
-          uint8_t storage[19]={'P',12};
-          memcpy(storage+2,d+11,10);
-          storage[12]=touchOnly;
-          memcpy(storage+13,auxExtra,6);
-          EEPROM.put(0,storage);
-          tagCalibration(storage);
-          if (!EEPROM.commit()) result=3;
-        }
-      }
+      result=writeSettings(cmd,d[10],d+11);
     } else return;
     uint8_t reply[27]={0xf0,0x7d,0x4f,0x50,0x26,1,uint8_t(cmd|64),d[7],'P','C',9,result};
     int values[]={profile,touchLevel,BREATH_THRESHOLD&127,BREATH_THRESHOLD>>7,
@@ -582,7 +670,7 @@ struct RecorderCallbacks : MIDI_Callbacks {
     for(int i=0;i<14;i++) reply[i+12]=values[i];
     reply[26]=0xf7;
     if (&port==&midi_usb) midi_usb.sendSysEx(reply);
-    else midi_ble.sendSysEx(reply);
+    else if (midi_ble) midi_ble->sendSysEx(reply);
 
     // Supplement only live polls. Legacy configurators ignore this separate frame.
     if (cmd == 1 && d[8] == 6) {
@@ -593,18 +681,22 @@ struct RecorderCallbacks : MIDI_Callbacks {
         uint8_t(offset & 127), uint8_t(offset >> 7), midiChannel, currentProgram,
         uint8_t(portamentoOn | (droneActive << 1) | 4 | (touchOnly ? 8 : 0) | ((responseIndex+1)<<4)), 0xf7};
       if (&port==&midi_usb) midi_usb.sendSysEx(state);
-      else midi_ble.sendSysEx(state);
+      else if (midi_ble) midi_ble->sendSysEx(state);
       const uint8_t extra[]={0xf0,0x7d,0x4f,0x50,0x26,1,99,reply[7],'P','C',12,
         auxExtra[0],auxExtra[1],auxExtra[2],auxExtra[3],auxExtra[4],auxExtra[5],0xf7};
       if (&port==&midi_usb) midi_usb.sendSysEx(extra);
-      else midi_ble.sendSysEx(extra);
+      else if (midi_ble) midi_ble->sendSysEx(extra);
     }
   }
 } recorderCallbacks;
 
 
 void setup() {
-  EEPROM.begin(64);
+  TinyUSBDevice.setProductDescriptor("Pico 2W Wireless");
+  EEPROM.begin(128);
+#if USE_JOYSTICK
+  Thumb::begin();
+#endif
   // Preserve the previous DAC volume limit on existing instruments.
   if (EEPROM.read(24)==0xD5 && EEPROM.read(26)<=100) volumePct=EEPROM.read(26);
   uint8_t saved[19]={};
@@ -620,7 +712,13 @@ void setup() {
     }
   }
   midi_usb.setCallbacks(recorderCallbacks);
-  midi_ble.setCallbacks(recorderCallbacks);
+  loadRadio();
+  if (radioMode & radioBLE) {
+    static BluetoothMIDI_Interface bluetooth;
+    midi_ble = &bluetooth;
+    midi_ble->setCallbacks(recorderCallbacks);
+    midi_ble->setName("Pico 2W Wireless BLE MIDI");
+  }
   // Configure 12-bit ADC for smooth pressure readings
   analogReadResolution(12);
 
@@ -639,8 +737,6 @@ void setup() {
   Wire.setSCL(I2C_SCL_PIN);
   Wire.begin();
 
-  // Set BLE device name and initialize both USB MIDI and BLE MIDI interfaces
-  midi_ble.setName("Picocorder BLE MIDI");
   MIDI_Interface::beginAll();
 
   // Short delay so power and hand movement settle before calibrating MPR121
@@ -648,6 +744,7 @@ void setup() {
 
   Serial.begin(115200);
   calibrateTouchPads();
+  if (radioMode & radioAP) startAccessPoint();
   if(USE_DAC) dacOK=beginRecorderAudio(false,-24);
 }
 
@@ -748,10 +845,13 @@ void triggerAuxAction(int mode, bool pressed) {
 }
 
 constexpr uint8_t AUX_PANIC = 10;
-bool panicMuted = false;
+
 uint8_t activeCCButtons = 0;
 
 void midiPanic() {
+#if USE_JOYSTICK
+  Thumb::release();
+#endif
   if(USE_DAC) setRecorderAudio(-1,0);
   panicMuted = true;
   // Release only controllers actually held, including user-assigned CCs.
@@ -872,7 +972,7 @@ void scanRecorder() {
   static unsigned long lastReport = 0;
   if (ENABLE_PAD_LOG && Serial && millis() - lastReport >= 250) {
     lastReport = millis();
-    Serial.print("ELE ");
+    Serial.print("Failed pad scans "); Serial.print(padReadErrors); Serial.print(" ELE ");
     for (int i = 0; i < 12; ++i) {
       if (touched & (1u << i)) {
         Serial.print(i);
@@ -986,12 +1086,27 @@ static void updateAudioPots() {
 void loop() {
   if(USE_DAC) serviceRecorderAudio();
   scanRecorder();
+#if USE_JOYSTICK
+  Thumb::tick();
+#endif
+  // Keep the note-off, new expression and note-on in one BLE packet when possible.
+  // Flush after scanning instead of waiting for the MIDI sender timeout.
+  if (bleNotePending) {
+    bleNotePending = false;
+    if (bleReady()) midi_ble->sendNow();
+  }
 #if USE_DAC
   updateAudioPots();
   const bool audible = dacOK && !panicMuted;
   const int master = audible ? (masterLevel * volumePct + 50) / 100 : 0;
-  setRecorderAudio(isBlowing ? currentNote : -1, lastCC2,
+  setRecorderEffects(wifiBend,bendSpan(),modWheel);
+  setRecorderAudio(isBlowing ? currentNote : -1, int32_t(lastCC2)*joyVolume*joyExpression/(127*127),
                    droneActive ? droneNote : -1, droneLevel, master);
   serviceRecorderAudio();
 #endif
+  // Service the playing inputs and optional DAC before network clients.
+  if (apReady) {
+    streamPerformance();
+    web.handleClient();
+  }
 }

@@ -25,16 +25,20 @@ Tuning pitch[128];
 
 Adafruit_TLV320DAC3100 codec;
 
+float sampleRoot(const ChanterSample &entry) {
+  // The two lowest recordings contain 16 and 32 complete cycles.
+  if (entry.midiNote==58) return 16*fs/entry.audio.frames;
+  if (entry.midiNote==60) return 32*fs/entry.audio.frames;
+  return entry.audio.rootHz;
+}
+
 void tune() {
   for (int n=0; n<128; ++n) {
     auto best = &traversoNotes[0];
     for (const auto &s : traversoNotes)
       if (abs(n-int(s.midiNote)) < abs(n-int(best->midiNote))) best=&s;
     const auto &sample = best->audio;
-    // These recordings contain 16 and 32 cycles respectively.
-    float root = sample.rootHz;
-    if (best->midiNote==58) root=16*44100.f/sample.frames;
-    if (best->midiNote==60) root=32*44100.f/sample.frames;
+    float root = sampleRoot(*best);
     float hz=440.f*powf(2.f,(n-69)/12.f);
     pitch[n]={&sample,uint32_t(65536.f*hz*44100.f/(fs*root)+0.5f)};
   }
@@ -54,7 +58,7 @@ struct Voice {
     }
   }
 
-  int next() {
+  int next(float ratio=1.f) {
     if (!requested && !gain) return 0;
     const auto &t=pitch[active];
     const auto &s=*t.sample;
@@ -63,7 +67,7 @@ struct Voice {
     const unsigned i=phase>>16;
     int a=s.pcm[i], b=s.pcm[i+1==s.frames?0:i+1];
     int value=a+((b-a)*int((phase>>8)&255))/256;
-    phase+=t.step;
+    phase+=uint32_t(t.step*ratio);
     const uint32_t end=s.frames<<16;
     while(phase>=end) phase-=end;
     int out=(value*gain)/32768;
@@ -74,12 +78,28 @@ struct Voice {
 };
 Voice melody, held;
 
+float bendTarget=1,modTarget=0;
 void fillBlock(uint32_t *dst) {
+  static float phase=0,ratio=1;
+  const float target=bendTarget*(1.f+modTarget*sinf(phase));
+  phase+=6.2831853f*5.5f*frames/fs;
+  if(phase>6.2831853f)phase-=6.2831853f;
+  const float inc=(target-ratio)/frames;
   for (unsigned j=0;j<frames;j++) {
-    const int mixed=melody.next()+held.next();
+    ratio+=inc;
+    const int mixed=melody.next(ratio)+held.next();
     dst[j]=uint32_t(uint16_t(mixed))*0x10001u;
   }
 }
+}
+
+const int16_t *recorderSample(unsigned index, uint32_t &count, int &midi, float &root) {
+  if (index >= traverso.chanterCount) return nullptr;
+  const auto &entry = traversoNotes[index];
+  count = entry.audio.frames;
+  midi = entry.midiNote;
+  root = sampleRoot(entry);
+  return entry.audio.pcm;
 }
 
 void serviceRecorderAudio() {
@@ -137,4 +157,13 @@ bool beginRecorderAudio(bool speaker,int levelDb) {
   running=false;
   bus.end();
   return false;
+}
+
+void setRecorderEffects(int bend,int span,int mod){
+  static int last=0;
+  if(last!=bend*span){
+    last=bend*span;
+    bendTarget=exp2f(last/(8192.f*12));
+  }
+  modTarget=mod*(.01444f/127);
 }

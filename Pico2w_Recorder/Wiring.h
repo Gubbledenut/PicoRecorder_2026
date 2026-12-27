@@ -4,6 +4,14 @@
  * Edit build options in Pico2w_Recorder.ino. P numbers are physical Pico pins.
  * Power off before wiring. GPIO is 3.3 V only. Use common ground.
  *
+ * THUMB JOYSTICK | USE_JOYSTICK 1, USE_AUDIO_POTS 0
+ * Passive analogue stick, no diodes. Identify pads before applying power.
+ * Supply -> P36 3V3 OUT       Return -> P33 AGND
+ * X wiper -> P32 GP27 ADC1    Y wiper -> P34 GP28 ADC2
+ * Never use 5 V. Leave GP26 for breath. SW1-SW9 unchanged.
+ * Calibrate centre, enable and save in Configurator > Thumb joystick.
+ * For section 5 instead set USE_JOYSTICK 0. Never connect both.
+ *
  * COMPLETE PINOUT REFERENCE
  * ============================================================================
  *
@@ -14,6 +22,8 @@
  *    MPR121 SDA         --->  Pico GP4 (I2C0)  [Physical Pin 6]
  *    MPR121 SCL         --->  Pico GP5 (I2C0)  [Physical Pin 7]
  *    MPR121 ADDR        --->  Leave Unconnected (Defaults to 0x5A)
+ *    Keep SDA and SCL apart. For runs over 10 cm route SDA, 3V3, GND, SCL
+ *    in that order (NXP UM10204). Check Sensor diagnostics on the Wi-Fi page.
  *
  *    MPR121 ELECTRODE CHANNELS -> BRASS TOUCH FASTENERS (Top-to-Bottom Order)
  *    ------------------------------------------------------------------------
@@ -72,5 +82,5 @@
  *    supply to ground at the pressure sensor module.
  *    Both 5 V sensors use OUT -> 10k -> GP26 with 15k from GP26 to
  *    AGND. XGZP6847A module connections above are for its DIP header.
- *    Refer to the illustrated Pico2w-Wiring.pdf for orientation.
+ *    Refer to the illustrated ../Pico2w_Recorder/Pico2w-Wiring.pdf for orientation.
  */

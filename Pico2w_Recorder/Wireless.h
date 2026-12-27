@@ -109,14 +109,14 @@ static bool sendSnapshot = false;
 static void streamPerformance() {
   music.loop();
   if (!music.connectedClients()) return;
-  static uint8_t last[6]={};
+  static uint8_t last[10]={};
   static uint32_t sentAt=0;
   uint32_t now=millis();
   const int bend=constrain(wifiBend,-8192,8191)+8192;
   uint8_t frame[]={uint8_t(isBlowing && currentNote>=0 ? currentNote : 255),
     uint8_t(isBlowing ? constrain(lastCC2,0,127) : 0),
     uint8_t(droneActive && droneNote>=0 ? droneNote : 255),
-    uint8_t(touchOnly),uint8_t(bend&127),uint8_t(bend>>7)};
+    uint8_t(touchOnly),uint8_t(bend&127),uint8_t(bend>>7),modWheel,bendSpan(),joyVolume,joyExpression};
   if(!sendSnapshot && now-sentAt<180 && !memcmp(last,frame,sizeof(frame)))return;
   music.broadcastBIN(frame,sizeof(frame));
   memcpy(last,frame,sizeof(frame));
