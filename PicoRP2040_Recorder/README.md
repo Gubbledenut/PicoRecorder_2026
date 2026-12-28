@@ -1,4 +1,4 @@
-# PicoRP2040_Recorder v14.1
+# PicoRP2040_Recorder v14.2
 
 USB MIDI for the **standard Seeed Studio XIAO RP2040**. This separate port of Picocorder V11 keeps the Double Hole and Single Hole fingering tables and supports saved Original presets, breath CC2, pressure fault protection, flash settings and OpenPipe button monitor. It has no Bluetooth or onboard sample playback.
 

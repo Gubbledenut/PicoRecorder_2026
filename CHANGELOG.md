@@ -4,7 +4,9 @@
 
 Versions vary by board. Check the [board table](README.md#boards-and-wiring) before choosing a sketch.
 
-## Unreleased · recorder fingerings
+## 16.1 · Pico 2 W, RF Plus and ESP32-S3-Zero / 14.2 · XIAO RP2040
+
+Use Configurator 26.2.59 for matching charts.
 
 Double Hole Recorder replaces the V8 display name. Single Hole, Double Hole and saved Original fingerings allow the little finger to rest on hole 7 where pitch permits. Original remains available to instruments with that preset saved, but is hidden from the menus.
 
@@ -32,7 +34,7 @@ Double Hole Recorder replaces the V8 display name. Single Hole, Double Hole and 
 
 ## Shared recorder milestones
 
-- **14.1** is the current XIAO RP2040 sketch. The Original and V8 charts and playback were corrected so either half of hole 6 may be open or closed for G♯4.
+- **14.1** updated the XIAO RP2040 sketch. The Original and V8 charts and playback were corrected so either half of hole 6 may be open or closed for G♯4.
 - **14** added Single Hole Recorder on Pico and both XIAOs. Configurator 26.2.34 supports the new profile. Existing profile IDs were retained.
 - **13** fixed MIDI output to channel 1 and added programmable SW5–8, momentary CC and MIDI Panic. SW9 gained panic on reset and releases held CCs. Earlier firmware retains its original controls.
 - **9** added OpenPipe configuration and selection between the original Teensycorder and Picocorder V8 tables.

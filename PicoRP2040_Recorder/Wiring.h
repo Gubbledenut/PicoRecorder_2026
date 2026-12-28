@@ -1,6 +1,6 @@
 #pragma once
 /*
- * PicoRP2040_Recorder v14.1 | Wiring reference only
+ * PicoRP2040_Recorder v14.2 | Wiring reference only
  * Set options in PicoRP2040_Recorder.ino. Use USB power and common ground.
  * USB powered. See XIAORecorder-wiring.pdf for schematic and component values.
  * D0 / GP26 = MPX5010GP via 10k series, 15k to ground.

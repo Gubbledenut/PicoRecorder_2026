@@ -1,6 +1,6 @@
 #pragma once
 /*
- * PicoRecorder ESP32-S3-Zero v16.0 | Wiring reference only.
+ * PicoRecorder ESP32-S3-Zero v16.1 | Wiring reference only.
  * Use GPIO numbers printed on the Waveshare board, NOT Arduino D aliases.
  * Power off before wiring. All grounds common. No 5 V on ESP32 GPIO.
  *

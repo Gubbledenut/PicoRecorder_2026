@@ -1,5 +1,5 @@
 /*
- * PicoRFplus_Recorder v16.0 | Seeed XIAO nRF52840 Plus | USB MIDI + BLE MIDI
+ * PicoRFplus_Recorder v16.1 | Seeed XIAO nRF52840 Plus | USB MIDI + BLE MIDI
  * Adapted from Picocorder v11. OpenPipe PC9 settings, PC10 monitor and PC11 play mode.
  * Original Teensycorder © 2020 Michael Koopman, KOOP Instruments
  * https://www.koopinstruments.com/instrument-projects/teensycorder
@@ -99,7 +99,7 @@ int readIndex = 0;
 long breathTotal = 0;
 
 // Set separateReset to false for legacy 3x3 wiring. See Wiring.h.
-constexpr char firmwareVersion[] = "XIAO nRF52840 Plus recorder v16.0";
+constexpr char firmwareVersion[] = "XIAO nRF52840 Plus recorder v16.1";
 constexpr bool separateReset = true;
 // Row-major switch IDs also define the bit order in the OpenPipe monitor.
 enum ButtonId {
@@ -596,7 +596,7 @@ void processFrame(const uint8_t *d, size_t length, bool ble) {
 #endif
     // GET 7 returns only the firmware version. PC9 settings stay unchanged.
     if (cmd==1 && length==10 && d[8]==7) {
-      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,16,0,0xf7};
+      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,16,1,0xf7};
       replyFrame(ble,info,sizeof(info));
       return;
     }

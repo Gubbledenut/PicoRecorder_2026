@@ -1,10 +1,10 @@
-# Pico2w_Recorder v16.0
+# Pico2w_Recorder v16.1
 
 Open [Pico2w_Recorder.ino](Pico2w_Recorder.ino) in Arduino IDE. Keep the entire folder together. See the [wiring guide with joystick and motion pinouts](Pico2w-Wiring.pdf) and [pin reference](Wiring.h).
 
 ## Optional motion control · MPU6050, ICM-20689 or BNO055
 
-Pico2w_Recorder 16.0 works with or without the sensor. No library, build flag or extra analogue input is required. Motion and gestures start off. Fit one sensor before powering up. Startup checks 0x28 and 0x29 for a BNO055 first, then 0x68 and 0x69 for an MPU6050 or ICM-20689. The first recognised sensor is used. Swapping sensor families keeps the saved mappings but clears the active reference and disables motion until recalibrated. A missing sensor leaves the normal switches, joystick and fingering available. The wiring PDF has a motion sheet on page 6.
+Pico2w_Recorder 16.1 works with or without the sensor. No library, build flag or extra analogue input is required. Motion and gestures start off. Fit one sensor before powering up. Startup checks 0x28 and 0x29 for a BNO055 first, then 0x68 and 0x69 for an MPU6050 or ICM-20689. The first recognised sensor is used. Swapping sensor families keeps the saved mappings but clears the active reference and disables motion until recalibrated. A missing sensor leaves the normal switches, joystick and fingering available. The wiring PDF has a motion sheet on page 6.
 
 ### Connect and mount
 
@@ -29,7 +29,7 @@ Join SDA to SDA and SCL to SCL in parallel. Keep the branch short. The touch boa
 
 ### Set up and play
 
-1. Upload the 16.0 sketch with the same pressure sensor, audio and joystick build choices you use now. Reconnect in OpenPipe Configurator 26.2.53 over USB MIDI or Bluetooth MIDI. Use the full Configurator to edit motion. The Pico’s own Wi-Fi player follows the saved settings.
+1. Upload the 16.1 sketch with the same pressure sensor, audio and joystick build choices you use now. Reconnect in OpenPipe Configurator 26.2.53 over USB MIDI or Bluetooth MIDI. Use the full Configurator to edit motion. The Pico’s own Wi-Fi player follows the saved settings.
 2. Expand **Motion control** and check the displayed model and address. The dot and readings work with output off. If the panel is missing, confirm the two versions, 3.3 V supply, common ground, SDA/SCL and the address strap. Power cycle after correcting wiring.
 3. In playing position, stop blowing, release the switches, stop Drone Hold and release playing contacts in Touch mode. Hold the instrument still, wait for readings and press **Calibrate position**. This sets neutral pitch and roll and measures the resting turn rate. Calibrate again if the playing angle changes.
 4. Tick **Enable motion control** and choose **Apply motion**. Hold one note. Slowly raise the bell, roll the body and sweep it sideways in turn. Use **Invert** if an axis runs backwards. With the stick centred, use modest movements first.

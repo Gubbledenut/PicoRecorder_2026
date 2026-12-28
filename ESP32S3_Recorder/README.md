@@ -1,4 +1,4 @@
-# PicoRecorder for Waveshare ESP32-S3-Zero · v16.0
+# PicoRecorder for Waveshare ESP32-S3-Zero · v16.1
 
 Separate recorder port of Pico2w_Wireless v15.16. USB MIDI and BLE MIDI run together on channel 1. Wi-Fi is off. The offline OpenPipe Configurator can play Traverso. Standalone headphones require the optional Adafruit TLV320DAC3100. No OpenPipe Arduino library is needed.
 

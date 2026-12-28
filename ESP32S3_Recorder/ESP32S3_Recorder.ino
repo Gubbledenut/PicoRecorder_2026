@@ -1,5 +1,5 @@
 /*
- * PicoRecorder ESP32-S3 Zero v16.0 | USB + BLE MIDI and optional headphones
+ * PicoRecorder ESP32-S3 Zero v16.1 | USB + BLE MIDI and optional headphones
  * Based on Pico2w_Wireless 15.16 and the RF Plus switch matrix.
  * Original Teensycorder © 2020 Michael Koopman, KOOP Instruments
  * https://www.koopinstruments.com/instrument-projects/teensycorder
@@ -624,7 +624,7 @@ void configureRecorder(bool ble,const uint8_t *d,size_t length){
       return;
     }
     if (cmd==1 && length==10 && d[8]==7) {
-      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,16,0,0xf7};
+      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,16,1,0xf7};
       replyTo(ble,info,sizeof info);
       return;
     }

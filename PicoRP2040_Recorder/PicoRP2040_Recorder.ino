@@ -1,5 +1,5 @@
 /*
- * PicoRP2040_Recorder v14.1 | Seeed Studio XIAO RP2040 | USB MIDI only
+ * PicoRP2040_Recorder v14.2 | Seeed Studio XIAO RP2040 | USB MIDI only
  * Adapted from Picocorder v11. OpenPipe PC9 settings, PC10 monitor and PC11 play mode.
  * Original Teensycorder © 2020 Michael Koopman, KOOP Instruments
  * https://www.koopinstruments.com/instrument-projects/teensycorder
@@ -74,7 +74,7 @@ int readIndex = 0;
 long breathTotal = 0;
 
 // Set separateReset to false for legacy 3x3 wiring. See Wiring.h.
-constexpr char firmwareVersion[] = "XIAO RP2040 recorder v14.1";
+constexpr char firmwareVersion[] = "XIAO RP2040 recorder v14.2";
 constexpr bool separateReset = true;
 // Row-major switch IDs also define the bit order in the OpenPipe monitor.
 enum ButtonId {
@@ -415,7 +415,7 @@ void processFrame(const uint8_t *d, size_t length) {
   uint8_t cmd=d[6], result=0;
   // GET 7 returns only the firmware version. PC9 settings stay unchanged.
   if (cmd==1 && length==10 && d[8]==7) {
-    const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,14,1,0xf7};
+    const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,14,2,0xf7};
     replyFrame(info,sizeof(info));
     return;
   }
