@@ -4,6 +4,10 @@
 
 Versions vary by board. Check the [board table](README.md#boards-and-wiring) before choosing a sketch.
 
+## Unreleased · recorder fingerings
+
+Double Hole Recorder replaces the V8 display name. Single Hole, Double Hole and saved Original fingerings allow the little finger to rest on hole 7 where pitch permits. Original remains available to instruments with that preset saved, but is hidden from the menus.
+
 ## 16.0 · Pico 2 W, RF Plus and ESP32-S3-Zero
 
 - ESP32-S3-Zero gains an optional thumb joystick on GPIO1/2 in place of the two pots. Use Configurator 26.2.54 for joystick setup. The option defaults off.

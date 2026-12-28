@@ -260,18 +260,13 @@ const Fingering teensyTable[] = {
   {0x01D, 19},
   {0x02D, 20},
   {0x00D, 21},
-  {0x3CD, 22},
   {0x1CD, 22},
   {0x06D, 23},
   {0x065, 24},
-  {0xBB5, 25},
   {0x9B5, 25},
-  {0x3B5, 26},
   {0x1B5, 26},
-  {0x3D9, 27},
   {0x1D9, 27},
   {0x019, 27},
-  {0xBD9, 28},
   {0x9D9, 28},
   {0x86D, 29},
   {0x875, 29},
@@ -283,45 +278,46 @@ const Fingering teensyTable[] = {
 // Holes 6 and 7 each accept either pad or both. Thumb pads remain independent.
 // Hole 5 distinguishes G#5 (open) from B5 (closed).
 struct SingleFingering { uint16_t closed, either; int8_t semitone; };
+// Hole 7 can support the little finger except where it distinguishes notes.
 const SingleFingering singleTable[] = {
   {0xFFF, 0x000, -1}, // B3
   {0x7FF, 0x000,  0}, // C4
   {0x9FF, 0x000,  1}, // C#4
   {0x1FF, 0x000,  2}, // D4
-  {0x87F, 0x000,  3}, // D#4
-  {0x07F, 0x000,  4}, // E4
+  {0x87F, 0x600,  3}, // D#4
+  {0x07F, 0x600,  4}, // E4
   {0x7BF, 0x000,  5}, // F4
   {0x1DF, 0x600,  6}, // F#4
-  {0x01F, 0x000,  7}, // G4
-  {0x06F, 0x180,  8}, // G#4
-  {0x00F, 0x000,  9}, // A4
-  {0x1D7, 0x000, 10}, // A#4
-  {0x017, 0x060, 10}, // A#4
-  {0x01B, 0x000, 11}, // B4
-  {0x007, 0x000, 11}, // B4
-  {0x00B, 0x000, 12}, // C5
-  {0x003, 0x000, 13}, // C#5
-  {0x00C, 0x000, 13}, // C#5
+  {0x01F, 0x600,  7}, // G4
+  {0x06F, 0x780,  8}, // G#4
+  {0x00F, 0x600,  9}, // A4
+  {0x1D7, 0x600, 10}, // A#4
+  {0x017, 0x660, 10}, // A#4
+  {0x01B, 0x600, 11}, // B4
+  {0x007, 0x600, 11}, // B4
+  {0x00B, 0x600, 12}, // C5
+  {0x003, 0x600, 13}, // C#5
+  {0x00C, 0x600, 13}, // C#5
   {0x7FC, 0x000, 14}, // D5
-  {0x008, 0x000, 14}, // D5
+  {0x008, 0x600, 14}, // D5
   {0x1F8, 0x004, 15}, // D#5
-  {0x07D, 0x000, 16}, // E5
+  {0x07D, 0x600, 16}, // E5
   {0x1BD, 0x600, 17}, // F5
   {0x05D, 0x780, 18}, // F#5
-  {0x01D, 0x000, 19}, // G5
-  {0x02D, 0x000, 20}, // G#5
-  {0x00D, 0x000, 21}, // A5
-  {0x1CD, 0x000, 22}, // A#5
-  {0x06D, 0x000, 23}, // B5
-  {0x065, 0x000, 24}, // C6
-  {0x9B5, 0x000, 25}, // C#6
-  {0x1B5, 0x000, 26}, // D6
-  {0x019, 0x1C0, 27}, // D#6
-  {0x9D9, 0x000, 28}, // E6
-  {0x86D, 0x000, 29}, // F6
-  {0x875, 0x000, 29}, // F6
-  {0x075, 0x000, 30}, // F#6
-  {0x025, 0x000, 31}, // G6
+  {0x01D, 0x600, 19}, // G5
+  {0x02D, 0x600, 20}, // G#5
+  {0x00D, 0x600, 21}, // A5
+  {0x1CD, 0x600, 22}, // A#5
+  {0x06D, 0x600, 23}, // B5
+  {0x065, 0x600, 24}, // C6
+  {0x9B5, 0x600, 25}, // C#6
+  {0x1B5, 0x600, 26}, // D6
+  {0x019, 0x7C0, 27}, // D#6
+  {0x9D9, 0x600, 28}, // E6
+  {0x86D, 0x600, 29}, // F6
+  {0x875, 0x600, 29}, // F6
+  {0x075, 0x600, 30}, // F#6
+  {0x025, 0x600, 31}, // G6
 };
 
 const int NUM_FINGERINGS = sizeof(fingeringTable) / sizeof(fingeringTable[0]);
@@ -360,7 +356,7 @@ void sendDualProgramChange(uint8_t program){both(0xc0,program,0);}
 // Keep hands clear while the MPR121 establishes its baseline.
 bool touchOnly = START_IN_TOUCH;
 // The default is independent of the saved profile in pre-existing recorder settings.
-constexpr uint8_t STARTUP_PROFILE=1; // Original Teensycorder. All twelve electrodes remain active.
+constexpr uint8_t STARTUP_PROFILE=0; // Double Hole Recorder. All twelve electrodes remain active.
 // Fingering time equivalents at 44.1 kHz. I2S buffers remain independent.
 constexpr int sampleCounts[]={32,48,64,128,256};
 constexpr int legacyMs[]={1,1,2,3,6};
@@ -745,7 +741,19 @@ int lookupNote(uint16_t touchedMask) {
         return baseNote + transpose + entry.semitone;
     return -1;
   }
-  // G#4 accepts either half of hole 6, open or closed, in Original and V8.
+  // Ignore resting little-finger contacts except on pitch-sensitive families.
+  // Original uses the bell. Double Hole normally ignores it (see below).
+  const uint16_t without7 = touchedMask & ~F7_BOTH;
+  const uint16_t family = without7 & ~BELL;
+  if (profile == 1) {
+    // C4/D4, B3, F4 and the all-front D5 alternative require exact pads.
+    if (family != 0x1FF && without7 != 0x1BF && without7 != 0x1FC)
+      touchedMask = without7;
+  } else if (family != 0x1FF && family != 0x1BF && family != 0x1B5) {
+    // Preserve the low register, F4/F#4 and C#6/D6.
+    touchedMask = without7;
+  }
+  // G#4 accepts all four combinations of the hole 6 pads.
   if (profile == 1 && (touchedMask & ~F6_BOTH) == 0x06F) touchedMask = 0x0EF;
   if (profile == 0 && (touchedMask & ~(F6_BOTH | BELL)) == (THUMB_BOTH | F1 | F2 | F4 | F5)) touchedMask = THUMB_BOTH | F1 | F2 | F4 | F5 | F6L;
   if (profile == 1) {

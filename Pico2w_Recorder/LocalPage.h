@@ -40,7 +40,8 @@ function field(i,name,choices,min,max){
  else{f.type="number";f.min=min;f.max=max;f.required=true}
  label.append(f);el(i<7?"play":"switches").append(label);fields[i]=f;
 }
-field(0,"Fingering",["V8","Original","Single Hole"]);
+field(0,"Fingering",["Double Hole Recorder","Saved legacy profile","Single Hole Recorder"]);
+fields[0].options[1].hidden=true;
 field(6,"Activation",["Breath","Touch"]);
 field(2,"Breath onset",null,1,4094);field(3,"Full breath",null,2,4095);
 field(1,"Touch threshold",null,3,40);field(4,"Latency · 44.1 kHz",["32 · 0.73 ms","48 · 1.09 ms","64 · 1.45 ms","128 · 2.90 ms","256 · 5.80 ms"]);

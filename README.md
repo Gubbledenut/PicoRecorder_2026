@@ -34,11 +34,13 @@ Configurator 26.2.33 and later show the firmware version above Notes. Earlier fi
 
 In **Fingering Setup**, **Apply** changes the profile until restart. **Set as default** saves it together with the recorder’s currently applied settings. To see the live chart, expand **Fingering Chart**. In the contact strip, the upper dot of a pair is the left pad and the lower dot is the right pad. The chart highlights the matched fingering.
 
-Choose **Original Teensycorder**, **Picocorder V8** or **Single Hole Recorder**. The original profile uses Michael Koopman’s Baroque table remapped to the Pico electrode order.
+Choose **Double Hole Recorder** (formerly V8, the factory default) or **Single Hole Recorder**. Saved Original Teensycorder settings still work. That profile is hidden from the menu, so you cannot reselect it there after switching.
+
+Where the chart shows ⊖ on hole 7, rest the right little finger on either or both pads or lift it. Follow the exact open and closed markings elsewhere. Double Hole keeps independent left and right contacts for chromatic fingerings.
 
 | Profile | Editable chart | Printable chart |
 | --- | --- | --- |
-| Picocorder V8 | [SVG](https://gubbledenut.github.io/openpipe-chanter-2026/fingering-charts/Picocorder_V8_fingering.svg) | [PDF](https://gubbledenut.github.io/openpipe-chanter-2026/fingering-charts/Picocorder_V8_fingering.pdf) |
+| Double Hole Recorder | [SVG](https://gubbledenut.github.io/openpipe-chanter-2026/fingering-charts/Picocorder_V8_fingering.svg) | [PDF](https://gubbledenut.github.io/openpipe-chanter-2026/fingering-charts/Picocorder_V8_fingering.pdf) |
 | Original Teensycorder | [SVG](https://gubbledenut.github.io/openpipe-chanter-2026/fingering-charts/Teensycorder_Original_fingering.svg) | [PDF](https://gubbledenut.github.io/openpipe-chanter-2026/fingering-charts/Teensycorder_Original_fingering.pdf) |
 | Single Hole Recorder | [SVG](https://gubbledenut.github.io/openpipe-chanter-2026/fingering-charts/Teensycorder_single_fingering.svg) | [PDF](https://gubbledenut.github.io/openpipe-chanter-2026/fingering-charts/Teensycorder_single_fingering.pdf) |
 
@@ -47,6 +49,8 @@ Choose **Original Teensycorder**, **Picocorder V8** or **Single Hole Recorder**.
 Use OpenPipe Configurator 26.2.34 or later. In **Fingering Setup**, select **Single Hole Recorder**. Choose **Apply** to try it or **Set as default** to retain it after power off.
 
 For hole 6, either ELE7 or ELE8 or both count as closed. Hole 7 works the same way with ELE9 and ELE10. Thumb pads stay independent. The chart uses ● for closed, ○ for open and ⊖ for either. Leave hole 5 open for G♯5 and cover it for B5 with the other pads unchanged.
+
+You can rest the right little finger on either or both pads of hole 7 wherever the chart shows ⊖. Of the 38 fingerings, 31 allow this. Leave both pads open for C♯4, D4 and D♯5. Cover at least one for B3, C4, F4 and the all-front-holes D5. The other D5 (hole 2 alone) allows either position.
 
 The 38 fingerings cover B3 through G6. The two previous profiles and their saved IDs are unchanged. Compile the current sketch for your board. Earlier prebuilt files do not contain this profile.
 

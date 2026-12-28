@@ -60,7 +60,7 @@ Use only pins **4 VIN (+5 V), 5 OUT and 6 GND** on the 5 V XGZP6847A with intern
 ## Play and save
 
 1. Open [Configurator](https://gubbledenut.github.io/openpipe-chanter-2026/). Select **Connect MIDI**, allow SysEx and select **PicoRecorder S3 USB**. For BLE select **PicoRecorder S3** using Connect Bluetooth on supported browsers or connect in macOS Audio MIDI Setup, then use Connect MIDI. Choose one route for playback.
-2. Turn the speaker on at low volume. Original double-hole fingering and Touch are the initial settings. All 12 electrodes remain fitted for Original, V8 and Single Hole. The latter combines each lower pair in software. Test T1, T12 and 2 alone. The v15.16 contact guards are active.
+2. Turn the speaker on at low volume. Double Hole Recorder and Touch are the initial settings. All 12 electrodes remain fitted for the saved Original profile, Double Hole and Single Hole. The latter combines each lower pair in software. Test T1, T12 and 2 alone. The v15.16 contact guards are active.
 3. Check the nine switches in the monitor. SW1/2 shift octaves and SW3/4 shift semitones. SW5/6 start disabled, SW7 bends down and SW8 adds modulation. Assign SW5–8 as needed, including MIDI CC or Panic. Release all controls, drone and glide before applying or saving. Apply changes the session. Save as default keeps the setting after power-off.
 4. For breath, choose the correct sensor in the sketch before compiling. Verify the divider before attaching GPIO10. With the sensor at rest select Breath, apply, then blow gently. Set onset just above the resting reading and full scale at a comfortable pressure. The ESP32 converts measured millivolts to the 0–4095 recorder scale. Save when satisfied.
 
