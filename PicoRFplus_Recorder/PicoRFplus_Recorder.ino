@@ -1,5 +1,5 @@
 /*
- * PicoRFplus_Recorder v16.1 | Seeed XIAO nRF52840 Plus | USB MIDI + BLE MIDI
+ * PicoRFplus_Recorder v16.2 | Seeed XIAO nRF52840 Plus | USB MIDI + BLE MIDI
  * Adapted from Picocorder v11. OpenPipe PC9 settings, PC10 monitor and PC11 play mode.
  * Original Teensycorder © 2020 Michael Koopman, KOOP Instruments
  * https://www.koopinstruments.com/instrument-projects/teensycorder
@@ -78,6 +78,8 @@ bool usbMidiReady = false;
 bool padsReady = false;
 
 // --- MPR121 Software Self-Calibrating Touch Setup ---
+// Sensor calibration in Configurator overrides the defaults in SensorSettings.h.
+constexpr bool ENABLE_PAD_LOG=false; // Serial Monitor, 115200
 Adafruit_MPR121 cap = Adafruit_MPR121();
 #define I2C_SDA_PIN D4
 #define I2C_SCL_PIN D5
@@ -99,7 +101,7 @@ int readIndex = 0;
 long breathTotal = 0;
 
 // Set separateReset to false for legacy 3x3 wiring. See Wiring.h.
-constexpr char firmwareVersion[] = "XIAO nRF52840 Plus recorder v16.1";
+constexpr char firmwareVersion[] = "XIAO nRF52840 Plus recorder v16.2";
 constexpr bool separateReset = true;
 // Row-major switch IDs also define the bit order in the OpenPipe monitor.
 enum ButtonId {
@@ -307,6 +309,7 @@ void sendMessage(uint8_t type, uint8_t a, uint8_t b) {
 void sendRecorderNoteOn(uint8_t n,uint8_t v) { sendMessage(0x90,n,v); }
 void sendRecorderNoteOff(uint8_t n) { sendMessage(0x80,n,0); }
 uint8_t modWheel=0;
+int flutterBend=0;
 int currentBend=0,manualBend=0,motionBend=0;
 uint8_t manualCC[128]={};
 int motionCC[128]={};
@@ -319,7 +322,7 @@ void sendRecorderCC(uint8_t cc,uint8_t v) {
 void sendRecorderProgramChange(uint8_t p) { sendMessage(0xc0,p,0); }
 void sendRecorderPitchBend(int offset) {
   manualBend=offset;
-  int v=constrain(8192+offset+motionBend,0,16383);
+  int v=constrain(8192+offset+motionBend+flutterBend,0,16383);
   currentBend=v-8192;
   sendMessage(0xe0,v&127,v>>7);
 }
@@ -387,13 +390,18 @@ int touchLevel=5, graceMs=30, profile=0;
 int rest[12], drops[12];
 uint16_t activePads = 0;
 
+#include "SensorSettings.h"
+int noiseTrim[12]={};
+int padTrigger(int i){
+  return constrain(touchLevel+(Sensors::cfg[i]-20)+(Sensors::cfg[12]?noiseTrim[i]:0),3,40);
+}
 struct TouchFilter {
   uint8_t count[12] = {};
   uint32_t lowSince[12] = {};
   uint32_t lastGood = 0;
   bool valid = false;
 
-  uint16_t update(uint16_t mask, const int *signal, int threshold, uint32_t now) {
+  uint16_t update(uint16_t mask, const int *signal, uint32_t now) {
     lastGood=now;
     valid=true;
     // In Touch mode loss of the last contact bypasses the note filter.
@@ -403,15 +411,18 @@ struct TouchFilter {
     for(int i=0;i<12;i++){
       const uint16_t bit=1u<<i;
       const int level=signal[i];
+      const int threshold=padTrigger(i);
+      const int release=max(0,threshold-(i<2?Sensors::cfg[13]:2));
       if(mask & bit){
         // A clean lift takes two low scans. Allow marginal contacts
         // more recovery time, but always release on sustained low input.
-        if(level>threshold-2) count[i]=0;
+        if(level>release) count[i]=0;
         else {
           if (!count[i]) lowSince[i]=now;
           if (count[i]<4) ++count[i];
-          const bool clean = level<=threshold-4 || level<=0;
-          const uint32_t guardUs = sparse ? (clean ? 7000u : 11000u) : 0u;
+          const bool clean = level<=release-2 || level<=0;
+          uint32_t guardUs = sparse ? (clean ? 7000u : 11000u) : 0u;
+          if(i<2 && guardUs<Sensors::cfg[14]*1000u) guardUs=Sensors::cfg[14]*1000u;
           if (count[i] >= (clean ? 2 : 4) && uint32_t(now-lowSince[i]) >= guardUs) {
             mask &= ~bit;
             count[i]=0;
@@ -460,7 +471,7 @@ uint16_t readPads() {
     int value = filtered[2*i] | (filtered[2*i+1] << 8);
     drops[i] = (baseline[i] << 2) - value - rest[i];
   }
-  activePads=padFilter.update(activePads,drops,touchLevel,micros());
+  activePads=padFilter.update(activePads,drops,micros());
   return activePads;
 }
 
@@ -492,13 +503,19 @@ void calibrateTouchPads() {
   if (!cap.begin(0x5A, &Wire, 5, 3)) return;
   touchClock=400000; Wire.setClock(touchClock);
   delay(1200);
-  int sums[12] = {};
+  int sums[12] = {}, peak[12] = {};
   for (int sample = 0; sample < 32; ++sample) {
-    for (int i = 0; i < 12; ++i) sums[i] += padSignal(i);
+    for (int i = 0; i < 12; ++i) {
+      const int v=padSignal(i);
+      sums[i]+=v;
+      if(!sample || v>peak[i]) peak[i]=v;
+    }
     delay(10);
   }
   for (int i = 0; i < 12; ++i)
     rest[i] = (sums[i] + (sums[i] < 0 ? -16 : 16)) / 32;
+  // Raise a noisy pad by at most two counts, independent of the saved global level.
+  for(int i=0;i<12;i++) noiseTrim[i]=constrain(peak[i]-rest[i]-3,0,2);
   padsReady = true;
 }
 
@@ -551,6 +568,37 @@ void processFrame(const uint8_t *d, size_t length, bool ble) {
     const uint8_t header[]={0xf0,0x7d,0x4f,0x50,0x26,1};
     if (length<10 || memcmp(d,header,6) || d[length-1]!=0xf7) return;
     uint8_t cmd=d[6], result=0;
+    // Optional sensor extension. No unsolicited messages or changes to PC9..13.
+    if(cmd>=46 && cmd<=51 && d[8]=='S'){
+      const bool write=cmd==47 || cmd==48;
+      if(length!=(write?10+Sensors::N:10))return;
+      uint8_t frame[35]={240,125,79,80,38,1,uint8_t(cmd|64),d[7],'S',0};
+      if(cmd==49){
+        if(!padsReady || !padFilter.valid) frame[9]=4;
+        for(int i=0;i<12;i++){
+          frame[10+i]=constrain(drops[i],0,127);
+          frame[22+i]=padTrigger(i);
+        }
+        frame[34]=247;
+        replyFrame(ble,frame,sizeof(frame));
+        return;
+      }
+      if(cmd!=46){
+        const uint8_t *next=write?d+9:Sensors::defaults;
+        if(isBlowing || droneActive || panicHeld || (cmd==50 && activePads))result=2;
+        else if(cmd==50){
+          calibrateTouchPads();
+          if(!padsReady)result=4;
+        }else if(!Sensors::valid(next))result=1;
+        else if((cmd==48 || cmd==51) && !Sensors::save(next))result=3;
+        else memcpy(Sensors::cfg,next,Sensors::N);
+      }
+      frame[9]=result;
+      memcpy(frame+10,Sensors::cfg,Sensors::N);
+      frame[10+Sensors::N]=247;
+      replyFrame(ble,frame,11+Sensors::N);
+      return;
+    }
     if(cmd>=40 && cmd<=45 && d[8]=='M'){
       if(length!=((cmd==41||cmd==42)?24:cmd==45?11:10))return;
       uint8_t frame[12+Motion::N]={240,125,79,80,38,1,uint8_t(cmd|64),d[7],'M',0};
@@ -596,7 +644,7 @@ void processFrame(const uint8_t *d, size_t length, bool ble) {
 #endif
     // GET 7 returns only the firmware version. PC9 settings stay unchanged.
     if (cmd==1 && length==10 && d[8]==7) {
-      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,16,1,0xf7};
+      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,16,2,0xf7};
       replyFrame(ble,info,sizeof(info));
       return;
     }
@@ -682,6 +730,7 @@ void setup() {
   delay(500);
   TinyUSBDevice.attach();
   storageReady=mountStorage();
+  Sensors::load();
   uint8_t saved[recordSize]={};
   if(readRecord("/rec.bin",saved) && saved[0]=='P' && (saved[1]==9 || saved[1]==11 ||
       (saved[1]==12 && saved[12]<=1 && validExtra(saved+13))) && validConfig(saved+2,saved[1]==12)) {
@@ -855,6 +904,7 @@ void midiPanic() {
   sendRecorderCC(123,0); // All Notes Off
   manualCC[7]=manualCC[11]=127;
   sendRecorderCC(121,0); // Reset All Controllers
+  flutterBend=0;
   sendRecorderPitchBend(0);
   sendRecorderCC(1,0);
   sendRecorderCC(2,0);
@@ -930,7 +980,7 @@ int settledNote(int note, uint32_t now) {
   return uint32_t(now - since) >= responseUs(responseIndex) ? candidate : -1;
 }
 
-constexpr bool ENABLE_PAD_LOG = false;
+
 
 // Only bridge all-open dropouts after a sounding hole-2-only note.
 // Keep the reported pad mask real and let a new fingering through immediately.
@@ -1001,6 +1051,8 @@ void scanRecorder() {
     Serial.print(" drops ELE0-11 ");
     for (int i = 0; i < 12; ++i) {
       Serial.print(drops[i]);
+      Serial.print('/');
+      Serial.print(padTrigger(i));
       Serial.print(' ');
     }
     Serial.println();
@@ -1072,5 +1124,18 @@ void scanRecorder() {
 
 void loop() {
   scanRecorder();
+  const int flutterPad=Sensors::cfg[15], flutterCents=Sensors::cfg[16];
+  if(flutterCents || flutterBend){
+    static uint32_t lastChange=0;
+    const int span=padTrigger(flutterPad)-2;
+    const int amount=constrain(drops[flutterPad]-1,0,span);
+    const bool open=isBlowing && padsReady && padFilter.valid && !(activePads & (1u<<flutterPad));
+    const int bend=open ? -(amount*flutterCents*8192L)/(200*span) : 0;
+    if(bend!=flutterBend && (!bend || millis()-lastChange>=8)){
+      flutterBend=bend;
+      lastChange=millis();
+      sendRecorderPitchBend(manualBend);
+    }
+  }
   Motion::tick();
 }

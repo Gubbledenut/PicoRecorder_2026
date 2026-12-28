@@ -1,12 +1,22 @@
-# PicoRFplus_Recorder v16.1 • XIAO nRF52840 Plus
+# PicoRFplus_Recorder v16.2 • XIAO nRF52840 Plus
 
 USB and Bluetooth MIDI recorder with three fingering profiles, touch or breath activation and nine switches. Use Configurator’s speaker button or an external MIDI instrument for sound. This build has no onboard playback.
 
 [Wiring PDF with joystick on sheet 5 and motion on sheet 6](PicoRecorder-nRF52840-Plus-wiring.pdf) · [Main sketch](PicoRFplus_Recorder.ino)
 
+## RF Plus touch calibration
+
+Leave all pads clear at startup or during SW9 calibration. Each pad measures its resting level over 32 samples. A peak four or more counts above rest raises that pad’s trigger by one or two counts until recalibration. Configurator still displays the global Touch setting.
+
+Open Sensor calibration in Configurator 26.2.61 or later. Hold A4, B4 and D5 and compare the thumb and first two fingers. Lower a trim by one for weak contacts or raise it by one for false touches. Effective triggers stay within 3–40. Thumb release defaults to a 3 ms minimum alongside the existing guards. For the previous behaviour use zero trims, automatic noise correction off, release 0 ms, hysteresis 2 and flattement off.
+
+Stop playing before applying. Apply lasts until restart. Save as default persists these controls separately. Restore sensor defaults also saves them and leaves global Touch and other settings alone. Recalibrate with all pads clear. The earlier local 16.2 test build requires a fresh upload to show the panel.
+
+For flattement try 15 cents and a receiver set to ±2 semitones. Hold A4 and approach hole 4 without touching. Full contact still changes the fingering. Hover response depends on electrode sensitivity. No additional wiring is needed.
+
 ## Optional motion control · MPU6050, ICM-20689 or BNO055
 
-PicoRFplus_Recorder 16.1 works with or without the sensor. No extra library, build flag or extra analogue input is required. Motion and gestures start off. Fit one sensor before powering up. Startup checks 0x28 and 0x29 for a BNO055 first, then 0x68 and 0x69 for an MPU6050 or ICM-20689. The first recognised sensor is used. Swapping sensor families keeps the saved mappings but clears the active reference and disables motion until recalibrated. A missing sensor leaves the normal switches, joystick and fingering available. The wiring PDF has a motion sheet on page 6.
+PicoRFplus_Recorder 16.2 works with or without the sensor. No extra library, build flag or extra analogue input is required. Motion and gestures start off. Fit one sensor before powering up. Startup checks 0x28 and 0x29 for a BNO055 first, then 0x68 and 0x69 for an MPU6050 or ICM-20689. The first recognised sensor is used. Swapping sensor families keeps the saved mappings but clears the active reference and disables motion until recalibrated. A missing sensor leaves the normal switches, joystick and fingering available. The wiring PDF has a motion sheet on page 6.
 
 ### Connect and mount
 

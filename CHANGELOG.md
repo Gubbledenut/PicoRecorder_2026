@@ -4,6 +4,10 @@
 
 Versions vary by board. Check the [board table](README.md#boards-and-wiring) before choosing a sketch.
 
+## 16.2 · RF Plus only
+
+Added per-pad noise calibration, adjustable triggers, thumb release controls and optional MIDI flattement. Configurator 26.2.61 can monitor and save these separately.
+
 ## 16.1 · Pico 2 W, RF Plus and ESP32-S3-Zero / 14.2 · XIAO RP2040
 
 Use Configurator 26.2.59 for matching charts.

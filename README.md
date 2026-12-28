@@ -9,7 +9,7 @@ MIDI Baroque recorder firmware for Raspberry Pi Pico 2 W, Seeed Studio XIAO and 
 | Board | Sketch | Version | Wiring |
 | --- | --- | --- | --- |
 | Raspberry Pi Pico 2 W · USB, BLE and Wi-Fi | [Pico2w_Recorder](Pico2w_Recorder/Pico2w_Recorder.ino) | 16.1 | [Motion, joystick and wiring](Pico2w_Recorder/README.md) |
-| XIAO nRF52840 Plus · USB and BLE | [PicoRFplus_Recorder](PicoRFplus_Recorder/PicoRFplus_Recorder.ino) | 16.1 | [Wiring and motion](PicoRFplus_Recorder/PicoRecorder-nRF52840-Plus-wiring.pdf) |
+| XIAO nRF52840 Plus · USB and BLE | [PicoRFplus_Recorder](PicoRFplus_Recorder/PicoRFplus_Recorder.ino) | 16.2 | [Wiring and motion](PicoRFplus_Recorder/PicoRecorder-nRF52840-Plus-wiring.pdf) |
 | XIAO RP2040 · USB | [PicoRP2040_Recorder](PicoRP2040_Recorder/PicoRP2040_Recorder.ino) | 14.2 | [Wiring](PicoRP2040_Recorder/XIAORecorder-wiring.pdf) |
 | Waveshare ESP32-S3-Zero · USB and BLE | [ESP32S3_Recorder](ESP32S3_Recorder/ESP32S3_Recorder.ino) | 16.1 | [Illustrated pinout](ESP32S3_Recorder/ESP32S3-Recorder-Pinout.pdf) |
 
