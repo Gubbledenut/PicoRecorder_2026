@@ -114,42 +114,81 @@ void setRecorderAudio(int note,int breath,int master) {
   setMelody(note,(constrain(breath,0,127)*128*master+512)/1024);
 }
 
+static const char *dacStage="off";
+const char *recorderAudioStatus() { return dacStage; }
+
 bool beginRecorderAudio(bool speaker,int levelDb) {
+  dacStage="I2C1 pins failed";
   pinMode(19,OUTPUT);
   digitalWrite(19,LOW);
   delay(5);
   digitalWrite(19,HIGH);
   delay(12);
-  Wire.beginTransmission(0x18);
-  if (Wire.endTransmission()!=0 || !codec.begin()) return false;
+  // Dedicated I2C1. Keep sensor traffic on Wire (GP4/GP5).
+  if (!Wire1.setSDA(2) || !Wire1.setSCL(3)) return false;
+  Wire1.begin();
+  Wire1.setClock(100000);
+  Wire1.setTimeout(15,true);
+  // Retry only the address probe, before any audio resources are allocated.
+  for (int attempt=0; attempt<3; ++attempt) {
+    delay(20);
+    const bool sda=gpio_get(2), scl=gpio_get(3);
+    if (!sda || !scl) {
+      dacStage=!sda && !scl ? "SDA+SCL low" : !sda ? "SDA GP2 low" : "SCL GP3 low";
+    } else {
+      Wire1.clearTimeoutFlag();
+      Wire1.beginTransmission(0x18);
+      const int result=Wire1.endTransmission();
+      if (result==0) break;
+      dacStage=Wire1.getTimeoutFlag() || result==5 ? "I2C1 timeout" :
+               result==2 ? "0x18 no ACK" : "0x18 probe error";
+    }
+    if (attempt==2) return false;
+  }
+  dacStage="codec begin failed";
+  if (!codec.begin(0x18,&Wire1)) return false;
+  dacStage="I2S setup failed";
   tune();
   if (!bus.setBCLK(16) || !bus.setDOUT(18) || !bus.setBitsPerSample(16) || !bus.setBuffers(4,frames) || !bus.begin(44100)) return false;
   running=true;
   serviceRecorderAudio();
   delay(10);
   // BCK = 32 * Fs. PLL x64, then divide by 8 * 2 * 128 to obtain Fs.
-  bool ok = codec.reset()
+  dacStage="codec reset failed";
+  bool ok = codec.reset();
+  if (ok) dacStage="clock setup failed";
+  ok = ok
       && codec.setCodecInterface(TLV320DAC3100_FORMAT_I2S, TLV320DAC3100_DATA_LEN_16)
       && codec.setCodecClockInput(TLV320DAC3100_CODEC_CLKIN_PLL)
       && codec.setPLLClockInput(TLV320DAC3100_PLL_CLKIN_BCLK)
       && codec.setPLLValues(1, 2, 32, 0)
       && codec.setNDAC(true, 8) && codec.setMDAC(true, 2) && codec.setDOSR(128)
-      && codec.powerPLL(true)
+      && codec.powerPLL(true);
+  if (ok) dacStage="routing failed";
+  ok = ok
       && codec.setDACDataPath(true, true, TLV320_DAC_PATH_NORMAL,
                               TLV320_DAC_PATH_NORMAL, TLV320_VOLUME_STEP_1SAMPLE)
       && codec.configureAnalogInputs(TLV320_DAC_ROUTE_MIXER, TLV320_DAC_ROUTE_MIXER,
                                      false, false, false, false)
       && codec.setChannelVolume(false,levelDb) && codec.setChannelVolume(true,levelDb);
   if (ok && speaker) {
+    dacStage="speaker failed";
     ok=codec.enableSpeaker(true) && codec.configureSPK_PGA(TLV320_SPK_GAIN_6DB,true)
         && codec.setSPKVolume(true,0);
   } else if (ok) {
+    dacStage="headphones failed";
     ok=codec.enableSpeaker(false)
         && codec.configureHeadphoneDriver(true,true,TLV320_HP_COMMON_1_35V,false)
         && codec.configureHPL_PGA(0,true) && codec.configureHPR_PGA(0,true)
         && codec.setHPLVolume(true,0) && codec.setHPRVolume(true,0);
   }
-  if(ok && codec.setDACVolumeControl(false,false,TLV320_VOL_INDEPENDENT)) return true;
+  if (ok) {
+    dacStage="unmute failed";
+    if (codec.setDACVolumeControl(false,false,TLV320_VOL_INDEPENDENT)) {
+      dacStage="ready";
+      return true;
+    }
+  }
   digitalWrite(19,LOW);
   running=false;
   bus.end();

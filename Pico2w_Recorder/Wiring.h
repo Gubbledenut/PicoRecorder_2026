@@ -84,9 +84,9 @@
 
  * 4. ADAFRUIT TLV320DAC3100   |   Headphone output
  *    VIN   GND   SDA   SCL   BCK    WSEL   DIN    RST
- *    P40   P23   P6    P7    P21    P22    P24    P25
- *    VBUS  GND   GP4   GP5   GP16   GP17   GP18   GP19
- *    Share 3.3 V I2C with MPR121. MCK and speaker terminals open.
+ *    P40   P23   P4    P5    P21    P22    P24    P25
+ *    VBUS  GND   GP2   GP3   GP16   GP17   GP18   GP19
+ *    Dedicated I2C1 (Wire1). Keep sensors on GP4/GP5. MCK and speaker terminals open.
  *
  * 5. USE_DAC 1 enables Bressan Alto A440 on headphones. No pots.
  *    SW5 + SW6 mute/restore when assigned to volume. Hold to repeat.

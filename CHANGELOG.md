@@ -4,6 +4,18 @@
 
 Versions vary by board. Check the [board table](README.md#boards-and-wiring) before choosing a sketch.
 
+## 16.6 · Pico 2 W
+
+Adds live electrode levels, individual sensitivity trims, noise correction, thumb release controls, flattement and remote calibration in both MIDI Configurators. Sensor defaults save separately. The DAC stays on GP2 and GP3.
+
+## 16.5.1 · Pico 2 W
+
+Check DAC bus levels and try the address up to three times at startup. Serial Monitor identifies the failed setup stage. The two-field MIDI version stays at 16.5. Wiring is unchanged from 16.5.
+
+## 16.5 · Pico 2 W
+
+Move DAC SDA and SCL to GP2 and GP3 (physical pins 4 and 5) for dedicated I²C1 control at 100 kHz. Keep the touch and motion sensors on GP4 and GP5. Power, reset and I²S connections stay unchanged.
+
 ## 16.4 · Pico 2 W
 
 The MPR121 starts at 100 kHz and retries automatically after failed setup or repeated scan errors. Calibration runs in steps to keep MIDI responsive. Serial Monitor at 115200 baud reports touch, DAC and motion status. Optional DAC audio remains enabled by default.

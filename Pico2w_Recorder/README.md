@@ -1,6 +1,16 @@
-# Pico2w_Recorder v16.4
+# Pico2w_Recorder v16.6
 
 Open [Pico2w_Recorder.ino](Pico2w_Recorder.ino) in Arduino IDE. Keep the entire folder together. See the [wiring guide with joystick and motion pinouts](Pico2w-Wiring.pdf) and [pin reference](Wiring.h).
+
+## Sensor calibration
+
+Connect over USB or BLE MIDI using Configurator 26.2.70 or Local Configurator 1.4.8-L or later. Expand **Sensor calibration**. The panel appears after a compatible recorder replies. The built-in Wi-Fi page is unchanged.
+
+1. Stop blowing, mute the drone and release all holes. Choose **Recalibrate pads** and keep fingers clear for two seconds. Unlike SW9 this leaves transposition alone.
+2. Hold T + 1 2 3. Add fingers 4, 5, 6 and 7 in turn. Each meter shows signal / trigger. Watch for a held pad dipping below its trigger or an open pad crossing it. Check both halves of 6 and 7.
+3. Reduce a weak pad’s trim by one count, or raise the trim for a false touch. Stop playing and choose **Apply** to try it. Use **Save as default** after testing. **Restore sensor defaults** saves the factory sensor values without changing global touch, breath, switches or motion.
+4. Noise correction starts on and raises a noisy electrode’s trigger by up to two counts. Thumb hysteresis starts at two counts and the minimum release delay at 3 ms. Other filters can extend this delay.
+5. Optional flattement starts off. Approach the selected open pad to bend a sounding note down. Start with 15 cents and a two-semitone receiver bend range. Match any different joystick or motion bend range to the receiver.
 
 ## Touch recovery and diagnostics
 
@@ -17,11 +27,13 @@ Leave all pads uncovered during startup or reconnection. Open Arduino Serial Mon
 
 Initialisation runs at 100 kHz. Normal scans use 400 kHz until a read error causes fallback to 100 kHz. Four consecutive scan failures stop the playing note and trigger recovery after one second. Failed setup retries every two seconds. SW9 still sends MIDI panic, resets pitch and starts a fresh calibration.
 
-DAC and motion messages report setup results. DAC off means the build skips the codec. A fitted DAC still shares the physical bus. Motion absent/init failed with 0x00 means there is no active motion device. Neither optional module is required to play via MIDI.
+Serial Monitor and Configurator show v16.6. The DAC result is captured at startup and repeated. Restart after wiring changes. A low line identifies GP2 (SDA) or GP3 (SCL). A missing acknowledgement at 0x18 means neither the audio clock nor headphone setup has started. Later failures identify the setup stage.
+
+DAC and motion messages report setup results. DAC off means the build skips the codec. The DAC has its own I²C controller. Motion absent/init failed with 0x00 means there is no active motion device. Neither optional module is required to play via MIDI.
 
 ## Optional motion control · MPU6050, ICM-20689 or BNO055
 
-Pico2w_Recorder 16.4 works with or without the sensor. No library, build flag or extra analogue input is required. Motion and gestures start off. Fit one sensor before powering up. Startup checks 0x28 and 0x29 for a BNO055 first, then 0x68 and 0x69 for an MPU6050 or ICM-20689. The first recognised sensor is used. Swapping sensor families keeps the saved mappings but clears the active reference and disables motion until recalibrated. A missing sensor leaves the normal switches, joystick and fingering available. The wiring PDF has a motion sheet on page 6.
+Pico2w_Recorder 16.6 works with or without the sensor. No library, build flag or extra analogue input is required. Motion and gestures start off. Fit one sensor before powering up. Startup checks 0x28 and 0x29 for a BNO055 first, then 0x68 and 0x69 for an MPU6050 or ICM-20689. The first recognised sensor is used. Swapping sensor families keeps the saved mappings but clears the active reference and disables motion until recalibrated. A missing sensor leaves the normal switches, joystick and fingering available. The wiring PDF has a motion sheet on page 6.
 
 ### Connect and mount
 
@@ -46,7 +58,7 @@ Join SDA to SDA and SCL to SCL in parallel. Keep the branch short. The touch boa
 
 ### Set up and play
 
-1. Upload the 16.4 sketch with the same pressure sensor, audio and joystick build choices you use now. Reconnect in OpenPipe Configurator 26.2.68 over USB MIDI or Bluetooth MIDI. Use the full Configurator to edit motion. The Pico’s own Wi-Fi player follows the saved settings.
+1. Upload the 16.6 sketch with the same pressure sensor, audio and joystick build choices you use now. Reconnect in OpenPipe Configurator 26.2.68 over USB MIDI or Bluetooth MIDI. Use the full Configurator to edit motion. The Pico’s own Wi-Fi player follows the saved settings.
 2. Expand **Motion control** and check the displayed model and address. The dot and readings work with output off. If the panel is missing, confirm the two versions, 3.3 V supply, common ground, SDA/SCL and the address strap. Power cycle after correcting wiring.
 3. In playing position, stop blowing, release the switches, stop Drone Hold and release playing contacts in Touch mode. Hold the instrument still, wait for readings and press **Calibrate position**. This sets neutral pitch and roll and measures the resting turn rate. Calibrate again if the playing angle changes.
 4. Tick **Enable motion control** and choose **Apply motion**. Hold one note. Slowly raise the bell, roll the body and sweep it sideways in turn. Use **Invert** if an axis runs backwards. With the stick centred, use modest movements first.
@@ -176,6 +188,8 @@ Every build below assumes breath hardware is fitted, even if playing in Touch mo
 | As required | Wiring, headers, mounting hardware and sensor bypass as described in Wiring.h |
 
 ## Headphone output and playing controls
+
+**Upgrading from before 16.5** — Disconnect power. Move only DAC SDA from GP4 to GP2 (physical pin 4) and DAC SCL from GP5 to GP3 (physical pin 5). Keep MPR121 and motion on GP4/GP5 (pins 6/7). Leave power, ground, I²S and reset unchanged. The DAC uses Wire1 at 100 kHz.
 
 Connect the optional Adafruit TLV320DAC3100 as shown on [sheet 2](Pico2w-Wiring.pdf). Use USB power and the headphone jack. No volume pots are needed. The 32 Bressan Alto A440 recordings use 16-bit mono at 44.1 kHz, with a recorded attack and a crossfaded sustain loop. The DAC plays one melody. Drone Hold remains available over MIDI. The wireless page uses just the sustain sections.
 

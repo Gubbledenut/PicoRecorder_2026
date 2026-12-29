@@ -1,5 +1,5 @@
 /*
- * Pico2w_Recorder v16.4 - USB MIDI + Wi-Fi and BLE + optional TLV320DAC3100 (v14 base - Breath input protection, button monitor, OpenPipe configuration, Fast scan, Baroque fingerings with bell override and transition filtering)
+ * Pico2w_Recorder v16.6 - USB MIDI + Wi-Fi and BLE + optional TLV320DAC3100 (v14 base - Breath input protection, button monitor, OpenPipe configuration, Fast scan, Baroque fingerings with bell override and transition filtering)
  * Raspberry Pi Pico W / Pico 2 W Port of KOOP Instruments Teensycorder
  *
  * Original Teensycorder © 2020 Michael Koopman, KOOP Instruments
@@ -33,6 +33,7 @@
 #define FILTER_HIGH_NOTES 1
 
 // 2. LOCAL HEADPHONE AUDIO | Adafruit TLV320DAC3100, Bressan Alto A440.
+// DAC only: I2C1 SDA GP2 (pin 4), SCL GP3 (pin 5). Keep sensors on GP4/GP5.
 // 1 = Run DAC alongside MIDI. MIDI continues if DAC detection fails.
 // 0 = Skip the DAC. Play via USB, Bluetooth MIDI or Wi-Fi.
 #define USE_DAC 1
@@ -359,7 +360,7 @@ void sendDualNoteOff(uint8_t note) {
 
 uint8_t modWheel=0,joyExpression=127,joyVolume=127;
 // Mix manual and motion sources so releasing one restores the other.
-int manualBend=0,motionBend=0;
+int manualBend=0,motionBend=0,flutterBend=0;
 uint8_t manualCC[128]={};
 int motionCC[128]={};
 void sendDualCC(uint8_t controller, uint8_t value) {
@@ -377,7 +378,7 @@ void sendDualCC(uint8_t controller, uint8_t value) {
 int wifiBend = 0;
 void sendDualPitchBend(int bendOffset) {
   manualBend=bendOffset;
-  bendOffset=constrain(bendOffset+motionBend,-8192,8191);
+  bendOffset=constrain(bendOffset+motionBend+flutterBend,-8192,8191);
   wifiBend = bendOffset;
   // Control Surface Pitch Bend expects 14-bit unsigned value (0..16383, center = 8192)
   uint16_t bend14 = constrain(8192 + bendOffset, 0, 16383);
@@ -412,13 +413,18 @@ uint32_t padReadErrors = 0;
 
 // Filter each electrode separately, before looking up a fingering.
 // No blocking delay. A firm attack is accepted on its first scan.
+#include "SensorSettings.h"
+int noiseTrim[12]={};
+int padTrigger(int i){
+  return constrain(touchLevel+(Sensors::cfg[i]-20)+(Sensors::cfg[12]?noiseTrim[i]:0),3,40);
+}
 struct TouchFilter {
   uint8_t count[12] = {};
   uint32_t lowSince[12] = {};
   uint32_t lastGood = 0;
   bool valid = false;
 
-  uint16_t update(uint16_t mask, const int *signal, int threshold, uint32_t now) {
+  uint16_t update(uint16_t mask, const int *signal, uint32_t now) {
     lastGood=now;
     valid=true;
     // In Touch mode loss of the last contact bypasses the note filter.
@@ -430,16 +436,20 @@ struct TouchFilter {
     for(int i=0;i<12;i++){
       const uint16_t bit=1u<<i;
       const int level=signal[i];
+      const int threshold=padTrigger(i);
+      const int gap=i<2?Sensors::cfg[13]:2;
+      const int release=threshold>gap?threshold-gap:0;
       if(mask & bit){
         // A clean lift takes two low scans. Allow marginal contacts
         // more recovery time, but always release on sustained low input.
-        if(level>threshold-2) count[i]=0;
+        if(level>release) count[i]=0;
         else {
           if (!count[i]) lowSince[i]=now;
           if (count[i]<4) ++count[i];
-          const bool clean = level<=threshold-4 || level<=0;
-          const uint32_t guardUs = guarded ? (clean ? 10000u : 16000u) :
+          const bool clean = level<=release-2 || level<=0;
+          uint32_t guardUs = guarded ? (clean ? 10000u : 16000u) :
                                    sparse ? (clean ? 7000u : 11000u) : 0u;
+          if(i<2 && guardUs<Sensors::cfg[14]*1000u) guardUs=Sensors::cfg[14]*1000u;
           if (count[i] >= (clean ? 2 : 4) && uint32_t(now-lowSince[i]) >= guardUs) {
             mask &= ~bit;
             count[i]=0;
@@ -475,7 +485,7 @@ bool readBlock(uint8_t reg, uint8_t *data, uint8_t count) {
 const char *touchStatus="waiting";
 uint32_t nextTouchCheck=0, healthCheck=0;
 uint8_t calibrationCount=0, scanFailures=0;
-int calibrationSum[12];
+int calibrationSum[12], calibrationPeak[12];
 bool calibrating=false;
 
 void restartTouch(const char *reason, uint32_t waitMs) {
@@ -517,7 +527,7 @@ uint16_t readPads() {
   }
   scanFailures=0;
   for (int i=0;i<12;++i) drops[i]-=rest[i];
-  activePads=padFilter.update(activePads,drops,touchLevel,micros());
+  activePads=padFilter.update(activePads,drops,micros());
   return activePads;
 }
 
@@ -573,12 +583,16 @@ void serviceTouchStartup() {
     restartTouch("cal read failed",2000);
     return;
   }
-  for (int i=0;i<12;++i) calibrationSum[i]+=drops[i];
+  for (int i=0;i<12;++i) {
+    calibrationSum[i]+=drops[i];
+    if (!calibrationCount || drops[i]>calibrationPeak[i]) calibrationPeak[i]=drops[i];
+  }
   nextTouchCheck=millis()+10;
   if (++calibrationCount<32) return;
   for (int i=0;i<12;++i) {
     int sum=calibrationSum[i];
     rest[i]=(sum+(sum<0?-16:16))/32;
+    noiseTrim[i]=constrain(calibrationPeak[i]-rest[i]-3,0,2);
   }
   calibrating=false;
   padsOK=true;
@@ -670,12 +684,66 @@ uint8_t bendSpan(){
 }
 #include "Wireless.h"
 
+// Reply on the requesting transport only once calibration has finished.
+bool sensorWaiting=false, sensorBLE=false;
+uint8_t sensorSequence=0;
+uint32_t sensorStarted=0;
+void sendSensorFrame(bool ble,uint8_t *frame,uint8_t n){
+  if(!ble)midi_usb.sendSysEx(frame,n);
+  else if(bleReady())midi_ble->sendSysEx(frame,n);
+}
+void finishSensorCalibration(){
+  if(!sensorWaiting)return;
+  if(!padsOK && calibrating && millis()-sensorStarted<3500)return;
+  uint8_t frame[11+Sensors::N]={240,125,79,80,38,1,114,sensorSequence,'S',uint8_t(padsOK?0:4)};
+  memcpy(frame+10,Sensors::cfg,Sensors::N);
+  frame[10+Sensors::N]=247;
+  sensorWaiting=false;
+  sendSensorFrame(sensorBLE,frame,sizeof(frame));
+}
+
 struct RecorderCallbacks : MIDI_Callbacks {
   void onSysExMessage(MIDI_Interface &port, SysExMessage msg) override {
     const uint8_t *d=msg.data;
     const uint8_t header[]={0xf0,0x7d,0x4f,0x50,0x26,1};
     if (msg.length<10 || memcmp(d,header,6) || d[msg.length-1]!=0xf7) return;
     uint8_t cmd=d[6], result=0;
+    // Optional sensor extension. No unsolicited messages or changes to PC9..13.
+    if(cmd>=46 && cmd<=51 && d[8]=='S'){
+      const bool ble=&port!=&midi_usb;
+      const bool write=cmd==47 || cmd==48;
+      if(msg.length!=(write?10+Sensors::N:10))return;
+      uint8_t frame[35]={240,125,79,80,38,1,uint8_t(cmd|64),d[7],'S',0};
+      if(cmd==49){
+        if(!padsOK || !padFilter.valid) frame[9]=4;
+        for(int i=0;i<12;i++){
+          frame[10+i]=constrain(drops[i],0,127);
+          frame[22+i]=padTrigger(i);
+        }
+        frame[34]=247;
+        sendSensorFrame(ble,frame,sizeof(frame));
+        return;
+      }
+      if(cmd!=46){
+        const uint8_t *next=write?d+9:Sensors::defaults;
+        if(sensorWaiting || isBlowing || droneActive || panicHeld || (cmd==50 && activePads))result=2;
+        else if(cmd==50){
+          sensorWaiting=true;
+          sensorSequence=d[7];
+          sensorBLE=ble;
+          sensorStarted=millis();
+          calibrateTouchPads();
+          return;
+        }else if(!Sensors::valid(next))result=1;
+        else if((cmd==48 || cmd==51) && !Sensors::save(next))result=3;
+        else memcpy(Sensors::cfg,next,Sensors::N);
+      }
+      frame[9]=result;
+      memcpy(frame+10,Sensors::cfg,Sensors::N);
+      frame[10+Sensors::N]=247;
+      sendSensorFrame(ble,frame,11+Sensors::N);
+      return;
+    }
     if(cmd>=40 && cmd<=45 && d[8]=='M'){
       if(msg.length!=((cmd==41||cmd==42)?24:cmd==45?11:10))return;
       uint8_t frame[12+Motion::N]={240,125,79,80,38,1,uint8_t(cmd|64),d[7],'M',0};
@@ -734,7 +802,7 @@ struct RecorderCallbacks : MIDI_Callbacks {
     }
     // GET 7 returns only the firmware version. PC9 settings stay unchanged.
     if (cmd==1 && msg.length==10 && d[8]==7) {
-      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,16,4,0xf7};
+      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,16,6,0xf7};
       if (&port==&midi_usb) midi_usb.sendSysEx(info);
       else if (midi_ble) midi_ble->sendSysEx(info);
       return;
@@ -775,7 +843,8 @@ struct RecorderCallbacks : MIDI_Callbacks {
 
 void setup() {
   TinyUSBDevice.setProductDescriptor("Pico 2W Wireless");
-  EEPROM.begin(128);
+  EEPROM.begin(Sensors::storageSize);
+  Sensors::load();
 #if USE_JOYSTICK
   Thumb::begin();
 #endif
@@ -948,6 +1017,7 @@ constexpr uint8_t AUX_PANIC = 10;
 uint8_t activeCCButtons = 0;
 
 void midiPanic() {
+  flutterBend=0;
   Motion::clear();
 #if USE_JOYSTICK
   Thumb::release();
@@ -1121,14 +1191,15 @@ void scanRecorder() {
   scanStart = micros();
   handleButtons();
   serviceTouchStartup();
+  finishSensorCalibration();
   static uint32_t nextReport=0;
   static bool reportDevices=false;
   if (Serial && int32_t(millis()-nextReport)>=0 && Serial.availableForWrite()>=60) {
     nextReport=millis()+(reportDevices?1900:100);
     reportDevices=!reportDevices;
-    if (reportDevices) Serial.printf("MPR121 0x5A %s errors=%lu\n",touchStatus,(unsigned long)padReadErrors);
+    if (reportDevices) Serial.printf("v16.6 MPR121 0x5A %s errors=%lu\n",touchStatus,(unsigned long)padReadErrors);
     else
-      Serial.printf("DAC %s | Motion %s 0x%02X\n",!USE_DAC?"off":dacOK?"ready":"failed",
+      Serial.printf("DAC %s | Motion %s 0x%02X\n",recorderAudioStatus(),
         !Motion::found?"absent/init failed":Motion::bno?"BNO055":Motion::icm?"ICM20689":"MPU6050",
         Motion::found?Motion::addr:0);
   }
@@ -1225,6 +1296,19 @@ void scanRecorder() {
 void loop() {
   if(USE_DAC) serviceRecorderAudio();
   scanRecorder();
+  const int flutterPad=Sensors::cfg[15], flutterCents=Sensors::cfg[16];
+  if(flutterCents || flutterBend){
+    static uint32_t lastChange=0;
+    const int span=padTrigger(flutterPad)-2;
+    const int amount=constrain(drops[flutterPad]-1,0,span);
+    const bool open=isBlowing && padsOK && padFilter.valid && !(activePads & (1u<<flutterPad));
+    const int bend=open ? -(amount*flutterCents*8192L)/(100*int(bendSpan() ? bendSpan() : 2)*span) : 0;
+    if(bend!=flutterBend && (!bend || millis()-lastChange>=8)){
+      flutterBend=bend;
+      lastChange=millis();
+      sendDualPitchBend(manualBend);
+    }
+  }
   Motion::tick();
 #if USE_JOYSTICK
   Thumb::tick();

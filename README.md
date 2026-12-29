@@ -8,8 +8,8 @@ MIDI Baroque recorder firmware for Raspberry Pi Pico 2 W, Seeed Studio XIAO and 
 
 | Board | Sketch | Version | Wiring |
 | --- | --- | --- | --- |
-| Raspberry Pi Pico 2 W · USB, BLE and Wi-Fi | [Pico2w_Recorder](Pico2w_Recorder/Pico2w_Recorder.ino) | 16.4 | [Motion, joystick and wiring](Pico2w_Recorder/README.md) |
-| XIAO nRF52840 Plus · USB and BLE | [PicoRFplus_Recorder](PicoRFplus_Recorder/PicoRFplus_Recorder.ino) | 16.4 | [Wiring and motion](PicoRFplus_Recorder/PicoRecorder-nRF52840-Plus-wiring.pdf) |
+| Raspberry Pi Pico 2 W · USB, BLE and Wi-Fi | [Pico2w_Recorder](Pico2w_Recorder/Pico2w_Recorder.ino) | 16.6 | [Motion, joystick and wiring](Pico2w_Recorder/README.md) |
+| XIAO nRF52840 Plus · USB and BLE | [PicoRFplus_Recorder](PicoRFplus_Recorder/PicoRFplus_Recorder.ino) | 16.3 | [Wiring and motion](PicoRFplus_Recorder/PicoRecorder-nRF52840-Plus-wiring.pdf) |
 | XIAO RP2040 · USB | [PicoRP2040_Recorder](PicoRP2040_Recorder/PicoRP2040_Recorder.ino) | 14.2 | [Wiring](PicoRP2040_Recorder/XIAORecorder-wiring.pdf) |
 | Waveshare ESP32-S3-Zero · USB and BLE | [ESP32S3_Recorder](ESP32S3_Recorder/ESP32S3_Recorder.ino) | 16.1 | [Illustrated pinout](ESP32S3_Recorder/ESP32S3-Recorder-Pinout.pdf) |
 
@@ -58,13 +58,13 @@ The 38 fingerings cover B3 through G6. The two previous profiles and their saved
 
 SW1 and SW2 shift octave up and down. SW3 and SW4 shift semitones up and down. SW9 sends MIDI Panic, restores the C4 reference and recalibrates the touch pads. Leave the pads untouched for about 1.5 seconds. Saved settings are preserved.
 
-Choose actions for SW5 to SW8 in the recorder settings. On Pico 2 W v16.4 SW5 and SW6 default to DAC volume up and down. Other boards retain their previous defaults. MIDI CC sends 127 on press and 0 on release. Choose a controller from 0 to 119 and avoid CC2, which carries breath. MIDI Panic stops notes and resets controllers on channel 1. Release the panic button and stop blowing or lift all fingers in touch mode before playing again.
+Choose actions for SW5 to SW8 in the recorder settings. On Pico 2 W v16.6 SW5 and SW6 default to DAC volume up and down. Other boards retain their previous defaults. MIDI CC sends 127 on press and 0 on release. Choose a controller from 0 to 119 and avoid CC2, which carries breath. MIDI Panic stops notes and resets controllers on channel 1. Release the panic button and stop blowing or lift all fingers in touch mode before playing again.
 
 ## Joystick and motion
 
 On supported Pico 2 W, RF Plus and [ESP32-S3-Zero](ESP32S3_Recorder/README.md#optional-thumb-joystick) builds (Configurator 26.2.54 or later), open **Thumb joystick**, release the stick, calibrate, enable and choose **Save joystick as default**. Check the board wiring guide before enabling a joystick.
 
-Motion starts disabled. Hold the recorder still in your usual playing position, calibrate, enable and apply. Save motion as default to keep the reference and assignments. The default motion keys are SW7 and SW8 on Pico 2 W v16.4 and SW5 and SW6 on RF Plus and ESP32-S3. Quick gestures have a separate checkbox.
+Motion starts disabled. Hold the recorder still in your usual playing position, calibrate, enable and apply. Save motion as default to keep the reference and assignments. The default motion keys are SW7 and SW8 on Pico 2 W v16.6 and SW5 and SW6 on RF Plus and ESP32-S3. Quick gestures have a separate checkbox.
 
 With Configurator **26.2.53** and firmware **16.0** or later, fit one MPU6050, ICM-20689 or BNO055 on the MPR121 bus. Use GP4/GP5 on Pico 2 W, D4/D5 on RF Plus or GPIO8/GPIO9 on ESP32-S3-Zero (SDA/SCL). Stop playing and choose **Scan again** to check addresses and chip IDs. See each board’s Wiring.h for details.
 
@@ -72,7 +72,7 @@ For optional nine-axis compass heading with BNO055, choose **Set sensor mode**, 
 
 ## Pico 2 W wireless playback
 
-**Pico 2W Wireless** (Pico2w_Recorder v16.4) — Connect by USB MIDI and expand **Wireless** to reveal the device password or select a startup mode. Save the mode and power cycle to switch. Choose **All connections** for simultaneous USB MIDI, Bluetooth MIDI and Wi-Fi. Existing saved modes are preserved. For Wi-Fi, join **Pico2w WIFI** and open **http://192.168.4.1/** on the connected phone. Tap **Speaker muted** on the local page to play Traverso through the browser. USB MIDI stays available in every mode.
+**Pico 2W Wireless** (Pico2w_Recorder v16.6) — Connect by USB MIDI and expand **Wireless** to reveal the device password or select a startup mode. Save the mode and power cycle to switch. Choose **All connections** for simultaneous USB MIDI, Bluetooth MIDI and Wi-Fi. Existing saved modes are preserved. For Wi-Fi, join **Pico2w WIFI** and open **http://192.168.4.1/** on the connected phone. Tap **Speaker muted** on the local page to play Traverso through the browser. USB MIDI stays available in every mode.
 
 ## Android audio
 
