@@ -1,6 +1,7 @@
 #pragma once
 /*
- * PicoRFplus_Recorder v16.1 | Wiring reference only
+ * PicoRFplus_Recorder v16.3 | Wiring reference only
+ * SW1 + SW2 reset octave. SW3 + SW4 reset semitone. No wiring changes.
  * Set options in PicoRFplus_Recorder.ino. Use USB power and common ground.
  * D0 breath via 10k / 15k divider. D4/D5 I2C for MPR121.
  *

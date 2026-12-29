@@ -85,7 +85,7 @@ static void webWrite() {
     else web.send(200,"text/plain","Wireless mode saved. Power cycle to switch.");
     return;
   }
-  const int limits[]={2,40,4095,4095,4,120,1,10,10,10,10,119,119,119,119};
+  const int limits[]={2,40,4095,4095,4,120,1,12,12,12,12,119,119,119,119};
   int v[15];
   for(int i=0;i<15;i++){
     v[i]=webNumber(String(i),limits[i]);
@@ -125,7 +125,7 @@ static void streamPerformance() {
 }
 
 static void serveSample() {
-  int index=webNumber("id",5), midi=0;
+  int index=webNumber("id",31), midi=0;
   uint32_t count=0;
   float root=0;
   auto pcm=recorderSample(index,count,midi,root);

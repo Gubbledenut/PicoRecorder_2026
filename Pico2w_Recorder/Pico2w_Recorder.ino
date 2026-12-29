@@ -1,5 +1,5 @@
 /*
- * Pico2w_Recorder v16.1 - USB MIDI + Wi-Fi and BLE + optional TLV320DAC3100 (v14 base - Breath input protection, button monitor, OpenPipe configuration, Fast scan, Baroque fingerings with bell override and transition filtering)
+ * Pico2w_Recorder v16.3 - USB MIDI + Wi-Fi and BLE + optional TLV320DAC3100 (v14 base - Breath input protection, button monitor, OpenPipe configuration, Fast scan, Baroque fingerings with bell override and transition filtering)
  * Raspberry Pi Pico W / Pico 2 W Port of KOOP Instruments Teensycorder
  *
  * Original Teensycorder © 2020 Michael Koopman, KOOP Instruments
@@ -32,30 +32,24 @@
 // 0 = use v15.15 timing for comparison. First attacks are unchanged.
 #define FILTER_HIGH_NOTES 1
 
-// 2. LOCAL HEADPHONE AUDIO | Adafruit TLV320DAC3100, Traverso samples.
+// 2. LOCAL HEADPHONE AUDIO | Adafruit TLV320DAC3100, Bressan Alto A440.
 // 1 = Run DAC alongside MIDI. MIDI continues if DAC detection fails.
-// 0 = Skip the DAC. Play via USB, Bluetooth MIDI or Wi-Fi. Both pots are ignored.
-#define USE_DAC 0
+// 0 = Skip the DAC. Play via USB, Bluetooth MIDI or Wi-Fi.
+#define USE_DAC 1
 
 // 3. THUMB JOYSTICK | Option 1 adds X GP27 / Y GP28 and keeps all 9 switches.
 // 1 = available in Configurator. Calibrate, enable and save there before use.
-// 0 = no joystick. Select 0 before enabling the two audio pots.
+// 0 = no joystick.
 #define USE_JOYSTICK 1
 #if (USE_JOYSTICK != 0 && USE_JOYSTICK != 1)
 #error "Choose USE_JOYSTICK 0 or 1"
 #endif
 
-// 4. AUDIO CONTROLS | Set 0 unless BOTH 10k linear pots are wired.
-// 1 = Master scales both voices. Drone pot scales only Drone Hold.
-// 0 = No pot readings. Full master and half drone, subject to the DAC volume limit.
-// Start at low volume. Assign Drone Hold to a programmable switch to use it.
-#define USE_AUDIO_POTS 0
-#if USE_JOYSTICK && USE_AUDIO_POTS
-#error "GP27/GP28 are shared. Choose joystick OR audio pots."
-#endif
-
-#if (USE_DAC != 0 && USE_DAC != 1) || (USE_AUDIO_POTS != 0 && USE_AUDIO_POTS != 1)
-#error "Accessory options must be 0 or 1"
+// 4. DAC volume: SW5/SW6 by default, 5% steps. No pots.
+// SW1+2 reset octave, SW3+4 reset semitones. Both zero = tenor C4.
+// Existing saved switch and motion assignments take priority.
+#if USE_DAC != 0 && USE_DAC != 1
+#error "Choose USE_DAC 0 or 1"
 #endif
 
 /*
@@ -114,8 +108,8 @@ uint8_t volumePct=65;
 #define AUX_PROGRAM_PREV    8
 
 // >>> SELECT YOUR DESIRED ACTIONS FOR GP12 (AUX 1) AND GP13 (AUX 2) HERE <<<
-int AUX1_MODE = AUX_PITCH_BEND_DOWN; // Lower Set - Bottom Left  (GP12)
-int AUX2_MODE = AUX_MODULATION;      // Lower Set - Bottom Right (GP13)
+int AUX1_MODE = AUX_DISABLED; // Lower Set - Bottom Left  (GP12)
+int AUX2_MODE = AUX_DISABLED;      // Lower Set - Bottom Right (GP13)
 
 // Tuning values for Aux actions:
 const int PITCH_BEND_AMOUNT = 4096; // Range: 0 to 8191 (4096 = half of full bend wheel range)
@@ -546,14 +540,14 @@ int unpack14(const uint8_t *p) { return p[0] + 128*p[1]; }
 // PC12 adds two actions and four controller numbers after the PC11 mode.
 uint8_t panicHeld = 0;
 constexpr uint8_t AUX_CC = 9;
-uint8_t auxExtra[6] = {0,0,16,17,18,19};
+uint8_t auxExtra[6] = {11,12,16,17,18,19};
 bool validExtra(const uint8_t *p) {
-  return p[0]<=10 && p[1]<=10 && p[2]<120 && p[3]<120 && p[4]<120 && p[5]<120;
+  return p[0]<=12 && p[1]<=12 && p[2]<120 && p[3]<120 && p[4]<120 && p[5]<120;
 }
 bool validConfig(const uint8_t *p, bool extended) {
   return p[0]<=2 && p[1]>=3 && p[1]<=40 && unpack14(p+2)>=1 &&
     unpack14(p+2)<unpack14(p+4) && unpack14(p+4)<=4095 &&
-    (p[6]<=30 || (p[6]>=64 && p[6]<=68)) && p[7]>=(p[6]<=30?p[6]:legacyMs[p[6]-64])+4 && p[7]<=120 && p[8]<=(extended?10:8) && p[9]<=(extended?10:8);
+    (p[6]<=30 || (p[6]>=64 && p[6]<=68)) && p[7]>=(p[6]<=30?p[6]:legacyMs[p[6]-64])+4 && p[7]<=120 && p[8]<=(extended?12:8) && p[9]<=(extended?12:8);
 }
 void applyConfig(const uint8_t *p) {
   profile=p[0]; touchLevel=p[1]; BREATH_THRESHOLD=unpack14(p+2);
@@ -685,7 +679,7 @@ struct RecorderCallbacks : MIDI_Callbacks {
     }
     // GET 7 returns only the firmware version. PC9 settings stay unchanged.
     if (cmd==1 && msg.length==10 && d[8]==7) {
-      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,16,1,0xf7};
+      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,16,3,0xf7};
       if (&port==&midi_usb) midi_usb.sendSysEx(info);
       else if (midi_ble) midi_ble->sendSysEx(info);
       return;
@@ -900,7 +894,7 @@ void midiPanic() {
 #if USE_JOYSTICK
   Thumb::release();
 #endif
-  if(USE_DAC) setRecorderAudio(-1,0);
+  if(USE_DAC) setRecorderAudio(-1,0,0);
   panicMuted = true;
   // Release only controllers actually held, including user-assigned CCs.
   for (uint8_t i=0; i<4; ++i) {
@@ -941,11 +935,57 @@ void handleAux(uint8_t index, bool pressed) {
   } else triggerAuxAction(mode,pressed);
 }
 
+// Hold the first press briefly to distinguish pairs from single presses.
+// Only switch actions wait. MIDI, breath and fingering scanning continue.
+int octaveShift=0, fineShift=0;
+bool dacMuted=false;
+uint16_t pendingKeys=0, volumeKeys=0, volumeUpKeys=0, blockedKeys=0;
+uint32_t due[8]={};
+void stepKey(int i) {
+  int direction=(i&1)?-1:1;
+  if(i<2)octaveShift=constrain(octaveShift+direction,-3,2);
+  else if(i<4)fineShift=constrain(fineShift+direction,-11,11);
+  else {
+    volumePct=constrain(int(volumePct)+((volumeUpKeys&(1u<<i))?5:-5),0,100);
+    dacMuted=false;
+  }
+  transpose=12*octaveShift+fineShift;
+}
 void normalButton(int i,bool down) {
-  if(i<4) {
-    const int offsets[4]={12,-12,1,-1};
-    if(down) transpose=constrain(transpose+offsets[i],-60,67);
-  } else if(i<8 && !Motion::button(i-3,down)) handleAux((i-2)%4,down);
+  const uint16_t bit=1u<<i;
+  if(!down){
+    if(pendingKeys&bit)stepKey(i);
+    pendingKeys&=~bit;
+    if(i>=4 && !(volumeKeys&bit) && !Motion::button(i-3,false))handleAux((i-2)%4,false);
+    volumeKeys&=~bit;
+    volumeUpKeys&=~bit;
+    blockedKeys&=~bit;
+    return;
+  }
+  uint16_t pair=0;
+  if(i<4)pair=lastButtonState[i^1]==LOW ? (1u<<(i^1)) : 0;
+  else {
+    if(Motion::button(i-3,true))return;
+    const int index=(i-2)%4;
+    const int mode=index==0?AUX1_MODE:index==1?AUX2_MODE:auxExtra[index-2];
+    if(mode!=11 && mode!=12){handleAux(index,true);return;}
+    pair=volumeKeys & (mode==11 ? ~volumeUpKeys : volumeUpKeys);
+    volumeKeys|=bit;
+    if(mode==11)volumeUpKeys|=bit;
+  }
+  if(pair){
+    if(!(blockedKeys&pair)){
+      if(i<2)octaveShift=0;
+      else if(i<4)fineShift=0;
+      else dacMuted=!dacMuted;
+      transpose=12*octaveShift+fineShift;
+    }
+    blockedKeys|=pair|bit;
+    pendingKeys&=~(pair|bit);
+  }else{
+    pendingKeys|=bit;
+    due[i]=millis()+55;
+  }
 }
 void handleButtons() {
   static uint32_t changed[9]={};
@@ -960,7 +1000,8 @@ void handleButtons() {
     const uint16_t bit=1u<<i;
     if(down)recordedButtonPress(i);
     if(i==8 && down) {
-      midiPanic(); panicHeld=0; transpose=0; sent=0;
+      midiPanic(); panicHeld=0; transpose=octaveShift=fineShift=0; sent=0;
+      pendingKeys=volumeKeys=volumeUpKeys=blockedKeys=0;
       locked=true; calibrateTouchPads();
       recordedButtonPress(i); return;
     }
@@ -968,6 +1009,13 @@ void handleButtons() {
     if(!down && (sent&bit)){normalButton(i,false); sent&=~bit;}
     if(locked)continue;
     if(down){normalButton(i,true);sent|=bit;}
+  }
+  for(int i=0;i<8;i++){
+    const uint16_t bit=1u<<i;
+    if(!((pendingKeys|volumeKeys)&bit) || (blockedKeys&bit) || int32_t(now-due[i])<0)continue;
+    stepKey(i);
+    due[i]=now+((pendingKeys&bit)?400:120);
+    pendingKeys&=~bit;
   }
   if(locked && lastButtonState[6] && lastButtonState[7] && lastButtonState[8])locked=false;
 }
@@ -1104,34 +1152,6 @@ void scanRecorder() {
 
 }
 
-// Two linear 10k pots between 3V3 and AGND. Set false for a build
-// without pots (master defaults to full and drone to half).
-
-constexpr int MASTER_PIN = 27, DRONE_PIN = 28;
-static int masterLevel = 1024, droneLevel = 512;
-
-static int readLevel(int pin, int previous, bool first) {
-  analogRead(pin); // discard first conversion after switching ADC inputs
-  const int raw = analogRead(pin);
-  const int filtered = first ? raw : (previous * 12 + raw + 2) / 4;
-  if (filtered <= 24) return 0;
-  if (filtered >= 4070) return 1024;
-  return (filtered + 2) / 4;
-}
-
-static void updateAudioPots() {
-  static uint32_t stamp = 0;
-  static bool first = true;
-  if (!USE_AUDIO_POTS || !dacOK) return;
-  const uint32_t now = millis();
-  if (!first && now - stamp < 5) return;
-  stamp = now;
-  masterLevel = readLevel(MASTER_PIN, masterLevel, first);
-  droneLevel = readLevel(DRONE_PIN, droneLevel, first);
-  analogRead(PRESSURE_PIN); // restore ADC0 before the next breath scan
-  first = false;
-}
-
 void loop() {
   if(USE_DAC) serviceRecorderAudio();
   scanRecorder();
@@ -1146,12 +1166,11 @@ void loop() {
     if (bleReady()) midi_ble->sendNow();
   }
 #if USE_DAC
-  updateAudioPots();
-  const bool audible = dacOK && !panicMuted;
-  const int master = audible ? (masterLevel * volumePct + 50) / 100 : 0;
+  const bool audible = dacOK && !panicMuted && !dacMuted;
+  const int master = audible ? (1024 * volumePct + 50) / 100 : 0;
   setRecorderEffects(wifiBend,bendSpan(),modWheel);
   setRecorderAudio(isBlowing ? currentNote : -1, int32_t(lastCC2)*joyVolume*joyExpression/(127*127),
-                   droneActive ? droneNote : -1, droneLevel, master);
+                   master);
   serviceRecorderAudio();
 #endif
   // Service the playing inputs and optional DAC before network clients.

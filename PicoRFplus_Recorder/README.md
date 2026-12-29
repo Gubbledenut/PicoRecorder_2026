@@ -1,4 +1,6 @@
-# PicoRFplus_Recorder v16.2 • XIAO nRF52840 Plus
+# PicoRFplus_Recorder v16.3 • XIAO nRF52840 Plus
+
+Press SW1 + SW2 together to reset only the octave or SW3 + SW4 to reset only the semitone offset. Press within 55 ms to avoid a temporary step. SW9 resets both. The wiring is unchanged.
 
 USB and Bluetooth MIDI recorder with three fingering profiles, touch or breath activation and nine switches. Use Configurator’s speaker button or an external MIDI instrument for sound. This build has no onboard playback.
 
@@ -16,7 +18,7 @@ For flattement try 15 cents and a receiver set to ±2 semitones. Hold A4 and app
 
 ## Optional motion control · MPU6050, ICM-20689 or BNO055
 
-PicoRFplus_Recorder 16.2 works with or without the sensor. No extra library, build flag or extra analogue input is required. Motion and gestures start off. Fit one sensor before powering up. Startup checks 0x28 and 0x29 for a BNO055 first, then 0x68 and 0x69 for an MPU6050 or ICM-20689. The first recognised sensor is used. Swapping sensor families keeps the saved mappings but clears the active reference and disables motion until recalibrated. A missing sensor leaves the normal switches, joystick and fingering available. The wiring PDF has a motion sheet on page 6.
+PicoRFplus_Recorder 16.3 works with or without the sensor. No extra library, build flag or extra analogue input is required. Motion and gestures start off. Fit one sensor before powering up. Startup checks 0x28 and 0x29 for a BNO055 first, then 0x68 and 0x69 for an MPU6050 or ICM-20689. The first recognised sensor is used. Swapping sensor families keeps the saved mappings but clears the active reference and disables motion until recalibrated. A missing sensor leaves the normal switches, joystick and fingering available. The wiring PDF has a motion sheet on page 6.
 
 ### Connect and mount
 

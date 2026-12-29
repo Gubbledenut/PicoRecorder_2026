@@ -14,11 +14,11 @@
  * SDA -> GP4 P6, SCL -> GP5 P7 in parallel with the MPR121.
  * Never apply 5 V to the I2C lines.
  * Mount +X toward the bell, +Z out through the front finger holes.
- * Configurator 26.2.53 > Motion control > calibrate still, enable, apply,
- * then save. SW5 pauses, SW6 re-centres while enabled by default.
+ * Configurator 26.2.68 > Motion control > calibrate still, enable, apply,
+ * then save. SW7 pauses, SW8 re-centres while enabled by default.
  * See README.md and wiring PDF page 6 for defaults and quick gestures.
  *
- * THUMB JOYSTICK | USE_JOYSTICK 1, USE_AUDIO_POTS 0
+ * THUMB JOYSTICK | USE_JOYSTICK 1
  * Core Electronics COM-09426. Nub facing you, pads along bottom towards
  * your chest. Read left to right. Pin 4 is nearest the mounting holes.
  * No joystick diodes. Use 3.3 V on pin 2 even though the listing says +5 V.
@@ -26,7 +26,7 @@
  * 3 Y -> P34 GP28 ADC2    4 ground -> P33 AGND
  * Never use 5 V. Leave GP26 for breath. SW1-SW9 unchanged.
  * Calibrate centre, enable and save in Configurator > Thumb joystick.
- * For section 5 instead set USE_JOYSTICK 0. Never connect both.
+ * Set USE_JOYSTICK 0 if omitted. Do not fit potentiometers.
  *
  * COMPLETE PINOUT REFERENCE
  * ============================================================================
@@ -75,8 +75,8 @@
  *    Upper Set - Top R   --->  Pico GP7   [Physical Pin 10]  (Octave -1)
  *    Upper Set - Bot L   --->  Pico GP8   [Physical Pin 11]  (Semitone +1)
  *    Upper Set - Bot R   --->  Pico GP9   [Physical Pin 12]  (Semitone -1)
- *    Lower Set - Top L   --->  Pico GP10  [Physical Pin 14]  (SW5 programmable)
- *    Lower Set - Top R   --->  Pico GP11  [Physical Pin 15]  (SW6 programmable)
+ *    Lower Set - Top L   --->  Pico GP10  [Physical Pin 14]  (SW5 DAC volume +)
+ *    Lower Set - Top R   --->  Pico GP11  [Physical Pin 15]  (SW6 DAC volume -)
  *    Lower Set - Bot L   --->  Pico GP12  [Physical Pin 16]  (SW7 programmable)
  *    Lower Set - Bot R   --->  Pico GP13  [Physical Pin 17]  (SW8 programmable)
  *    Meta Button         --->  Pico GP14  [Physical Pin 19]  (SW9 panic / reset / recalibrate)
@@ -88,10 +88,10 @@
  *    VBUS  GND   GP4   GP5   GP16   GP17   GP18   GP19
  *    Share 3.3 V I2C with MPR121. MCK and speaker terminals open.
  *
- * 5. TWO 10k LINEAR POTS   |   Local DAC only
- *    Both clockwise ends to P36 (3V3), opposite ends to P33 (AGND).
- *    Master wiper to P32 (GP27 ADC1), drone to P34 (GP28 ADC2).
- *    Disable the pot option if absent. Never connect wipers to 5 V.
+ * 5. USE_DAC 1 enables Bressan Alto A440 on headphones. No pots.
+ *    SW5 + SW6 mute/restore when assigned to volume. Hold to repeat.
+ *    SW1 + SW2 reset octave. SW3 + SW4 reset semitone. Base C4.
+ *    Saved switch and motion assignments override factory defaults.
  *
  * 6. BYPASS AND BREATH INPUT
  *    For long leads or missing local bypass, add 100 nF ceramic from

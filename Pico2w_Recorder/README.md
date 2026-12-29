@@ -1,10 +1,10 @@
-# Pico2w_Recorder v16.1
+# Pico2w_Recorder v16.3
 
 Open [Pico2w_Recorder.ino](Pico2w_Recorder.ino) in Arduino IDE. Keep the entire folder together. See the [wiring guide with joystick and motion pinouts](Pico2w-Wiring.pdf) and [pin reference](Wiring.h).
 
 ## Optional motion control · MPU6050, ICM-20689 or BNO055
 
-Pico2w_Recorder 16.1 works with or without the sensor. No library, build flag or extra analogue input is required. Motion and gestures start off. Fit one sensor before powering up. Startup checks 0x28 and 0x29 for a BNO055 first, then 0x68 and 0x69 for an MPU6050 or ICM-20689. The first recognised sensor is used. Swapping sensor families keeps the saved mappings but clears the active reference and disables motion until recalibrated. A missing sensor leaves the normal switches, joystick and fingering available. The wiring PDF has a motion sheet on page 6.
+Pico2w_Recorder 16.3 works with or without the sensor. No library, build flag or extra analogue input is required. Motion and gestures start off. Fit one sensor before powering up. Startup checks 0x28 and 0x29 for a BNO055 first, then 0x68 and 0x69 for an MPU6050 or ICM-20689. The first recognised sensor is used. Swapping sensor families keeps the saved mappings but clears the active reference and disables motion until recalibrated. A missing sensor leaves the normal switches, joystick and fingering available. The wiring PDF has a motion sheet on page 6.
 
 ### Connect and mount
 
@@ -29,7 +29,7 @@ Join SDA to SDA and SCL to SCL in parallel. Keep the branch short. The touch boa
 
 ### Set up and play
 
-1. Upload the 16.1 sketch with the same pressure sensor, audio and joystick build choices you use now. Reconnect in OpenPipe Configurator 26.2.53 over USB MIDI or Bluetooth MIDI. Use the full Configurator to edit motion. The Pico’s own Wi-Fi player follows the saved settings.
+1. Upload the 16.3 sketch with the same pressure sensor, audio and joystick build choices you use now. Reconnect in OpenPipe Configurator 26.2.68 over USB MIDI or Bluetooth MIDI. Use the full Configurator to edit motion. The Pico’s own Wi-Fi player follows the saved settings.
 2. Expand **Motion control** and check the displayed model and address. The dot and readings work with output off. If the panel is missing, confirm the two versions, 3.3 V supply, common ground, SDA/SCL and the address strap. Power cycle after correcting wiring.
 3. In playing position, stop blowing, release the switches, stop Drone Hold and release playing contacts in Touch mode. Hold the instrument still, wait for readings and press **Calibrate position**. This sets neutral pitch and roll and measures the resting turn rate. Calibrate again if the playing angle changes.
 4. Tick **Enable motion control** and choose **Apply motion**. Hold one note. Slowly raise the bell, roll the body and sweep it sideways in turn. Use **Invert** if an axis runs backwards. With the stick centred, use modest movements first.
@@ -52,8 +52,8 @@ The recorder saves your playing reference and selected mode with **Save motion a
 | Pitch | Expression CC11 | Raise the bell for more level, lower it to fade. Centre is 96 of 127 to leave headroom. Breath still controls note onset. |
 | Roll | Pitch bend ±2 semitones | Roll left or right to bend. Return to neutral to restore pitch. Gently rocking the body gives manual vibrato. |
 | Turn | Modulation CC1 | Faster sideways turns in either direction add vibrato. Holding a new heading returns modulation to zero. In BNO055 compass mode, holding a heading offset sustains the effect. |
-| SW5 | Pause / resume | Temporarily removes the motion contribution. Your joystick stays active. |
-| SW6 | Recalibrate | Hold still in playing position and press once. Save in Configurator to retain it. |
+| SW7 | Pause / resume | Temporarily removes the motion contribution. Your joystick stays active. |
+| SW8 | Recalibrate | Hold still in playing position and press once. Save in Configurator to retain it. |
 
 The motion switch selectors can use SW5–SW8 or **Unassigned**. With motion enabled they take priority over the usual switch actions, including when paused. Existing assignments return when motion is disabled. SW9 keeps panic and resets transposition.
 
@@ -88,9 +88,9 @@ If repeated reads fail, motion releases its outputs. Power off before checking w
 | 3 · Y output | GP28 / ADC2 | 34 |
 | 4 · Ground | AGND | 33 |
 
-GP26 stays on breath. SW1–SW9 stay connected. Leave USE_JOYSTICK at 1 and USE_AUDIO_POTS at 0. For two audio pots instead, set USE_JOYSTICK to 0, USE_DAC and USE_AUDIO_POTS to 1. Never wire pots and joystick to the same pins.
+GP26 stays on breath. Connect the optional joystick to GP27 and GP28. Leave these pins open if absent.
 
-1. Connect by USB MIDI to Configurator 26.2.53 or later. Expand **Thumb joystick**. Output starts disabled.
+1. Connect by USB MIDI to Configurator 26.2.68 or later. Expand **Thumb joystick**. Output starts disabled.
 2. Stop playing, turn off Drone Hold, release the stick and choose **Calibrate centre**.
 3. Check the monitor. Left and right bend pitch, up adds modulation and down reduces expression. Adjust direction assignments, inversion and dead zone as needed. Match the external synth bend range to the selected range (default ±2 semitones).
 4. Tick **Enable joystick** and click **Apply joystick** to test. Release the stick to centre and play. Use **Save joystick as default** to retain settings and calibration after power off.
@@ -102,7 +102,7 @@ GP26 stays on breath. SW1–SW9 stay connected. Leave USE_JOYSTICK at 1 and USE_
 3. On the phone or tablet join **Pico2w WIFI**. Stay connected if the device reports no internet. Open **http://192.168.4.1/** in a browser. Bookmark it. No router, app or Web MIDI permission is required on the phone.
 4. Check the note, pressure, switch and pad indicators. Release the pads and switches, stop blowing and turn off drone and glide before changing settings. **Apply** lasts until restart. **Save as default** stores the form. **Reload** discards local edits and rereads the device.
 
-5. Tap **Speaker muted** to enable Traverso on your phone. The browser loads six samples from the recorder and plays note, breath, bend and drone changes received over a local WebSocket on port 81. No DAC or internet connection is required. Keep the tab visible. Tap again after a disconnect or switching apps.
+5. Tap **Speaker muted** to enable Bressan Alto on your phone. The browser loads 32 sustain loops from the recorder and plays note, breath, bend and drone changes received over a local WebSocket on port 81. No DAC or internet connection is required. Keep the tab visible. Tap again after a disconnect or switching apps.
 6. Master volume controls playback in this browser only. The drone follows master volume at a fixed mix. Assign Drone Hold to a switch to start and stop the drone. Mute other MIDI players to avoid doubling. Wireless latency depends on the phone and network.
 
 Configurator identifies this sketch as **Pico 2W Wireless**. USB MIDI and the optional wired DAC remain available. Close the page or select Off for minimum network traffic. Any client with the password can change settings, so keep it private.
@@ -120,12 +120,12 @@ Choose **Wireless** over USB in Configurator 26.2.40 or **Wireless at startup** 
 
 In All connections mode you can switch between players without restarting. Enable only one browser speaker at a time. Two players may double notes. If playing becomes uneven, compare with a single radio enabled. Wi-Fi and Bluetooth share the onboard radio hardware. Real-world timing needs testing. Use USB for recovery if the access point fails.
 
-## Bluetooth MIDI and offline Traverso
+## Bluetooth MIDI and offline Bressan Alto
 
 1. While online, open [OpenPipe Configurator](https://gubbledenut.github.io/openpipe-chanter-2026/) version **26.2.40** or later in Chrome on the Mac. Wait for **Offline ready**. Choose **Install app** if offered, or bookmark the page. Reopen in the same browser profile. Clearing site data removes the offline copy.
 2. Over USB, select **All connections** or **Bluetooth MIDI**, save and power cycle if needed. You can also save this mode on the local Wi-Fi page. USB MIDI stays active. The access point remains available in All connections.
 3. In macOS Audio MIDI Setup open MIDI Studio, open Bluetooth Configuration and connect **Pico 2W Wireless BLE MIDI**. In Configurator allow MIDI and SysEx access, choose the BLE MIDI port and turn on the speaker. Use only one player to avoid doubled notes.
-4. Test with the internet disconnected. The browser plays its saved Traverso loops from MIDI notes, breath and pitch bend. Fingering charts and settings remain available. The MIDI port must be visible to the operating system and browser. No direct Web Bluetooth connection is needed.
+4. Test with the internet disconnected. The browser plays its saved Bressan Alto loops from MIDI notes, breath and pitch bend. Fingering charts and settings remain available. The MIDI port must be visible to the operating system and browser. No direct Web Bluetooth connection is needed.
 5. Use USB to change wireless modes or read the Wi-Fi password. For updates, open Configurator online, close all its windows when prompted and reopen.
 
 Version 15.15 sends pending Bluetooth notes at the end of a scan. Actual latency depends on the Bluetooth connection and audio device. Use built-in speakers or wired headphones for comparisons.
@@ -141,9 +141,8 @@ Version 15.15 sends pending Bluetooth notes at the end of a scan. Actual latency
 | Option | Supplied value | Function |
 | --- | --- | --- |
 | PRESSURE_SENSOR | 2 | 1 for MPX5010GP, 2 for XGZP6847A |
-| USE_DAC | 0 | Set to 1 for local TLV320DAC3100 audio |
-| USE_JOYSTICK | 1 | Set to 0 for audio pots |
-| USE_AUDIO_POTS | 0 | Set to 1 with DAC and both level controls fitted |
+| USE_DAC | 1 | Set to 0 to skip the TLV320DAC3100. MIDI works if the DAC is absent. |
+| USE_JOYSTICK | 1 | Set to 0 when omitted. Calibrate and enable in Configurator when fitted. |
 
 ## Parts list
 
@@ -159,19 +158,29 @@ Every build below assumes breath hardware is fitted, even if playing in Touch mo
 | 9 | Normally open momentary switches with common ground |
 | As required | Wiring, headers, mounting hardware and sensor bypass as described in Wiring.h |
 
-| Headphone option | USE_DAC | USE_AUDIO_POTS | Additional parts |
-| --- | --- | --- | --- |
-| Browser or MIDI only | 0 | 0 | None |
-| Headphones with fixed levels | 1 | 0 | Adafruit TLV320DAC3100 breakout and headphones |
-| Headphones with two controls | 1 | 1 | Same breakout and headphones plus two 10 kΩ linear pots |
+## Headphone output and playing controls
 
-The master wiper goes to GP27 and the Drone Hold wiper to GP28. Wire the outer legs between 3V3 and AGND. These controls affect local DAC playback only. The recorder page has a single master slider. See Wiring.h for all connections. Wireless data still requires power. With standalone battery power, provide the 5 V supply needed by the sensor and optional DAC.
+Connect the optional Adafruit TLV320DAC3100 as shown on [sheet 2](Pico2w-Wiring.pdf). Use USB power and the headphone jack. No volume pots are needed. The 32 Bressan Alto A440 recordings use 16-bit mono at 44.1 kHz, with a recorded attack and a crossfaded sustain loop. The DAC plays one melody. Drone Hold remains available over MIDI. The wireless page uses just the sustain sections.
+
+The seven-finger note starts at tenor C4, MIDI 60. For alto F4 press SW3 five times. The bank covers F4–C7. Notes outside it use the nearest recording at a different speed.
+
+| Switches | Factory behaviour |
+| --- | --- |
+| SW1 / SW2 | Octave up / down (−3 to +2). Together reset octave only. |
+| SW3 / SW4 | Semitone up / down (−11 to +11). Together reset semitones only. |
+| SW5 / SW6 | DAC volume up / down in 5% steps. Hold to repeat. Together mute or restore the previous level. |
+| SW7 / SW8 | Motion pause / centre when enabled. Otherwise disabled until assigned. |
+| SW9 | MIDI panic, reset pitch and recalibrate touch. |
+
+Press pairs within 55 ms. Volume follows its assigned switches and affects only the headphone jack. Volume and transpose changes are temporary. Start quietly.
+
+**Upgrading** retains existing assignments. For the new defaults select DAC volume + and − for SW5 and SW6 in Configurator 26.2.68 or the recorder Wi-Fi page and save. Move any existing motion overrides to SW7 and SW8 in Motion and save separately. No motion build option is needed.
 
 ## Operation
 
 Double Hole Recorder is the factory fingering. In Configurator, use **Fingering Setup** to apply a profile or set the startup default. SW5 through SW8 are programmable in Configurator. USB MIDI is always available. The DAC option works independently of the wireless mode.
 
-Keep [ATTRIBUTION](ATTRIBUTION), [LICENSE](LICENSE) and the source credits with the sketch. Traverso sample credits are in [TraversoSamples.h](TraversoSamples.h).
+Keep [ATTRIBUTION](ATTRIBUTION), [LICENSE](LICENSE) and the source credits with the sketch. Bressan Alto sample credits are in ATTRIBUTION.
 
 ### Checking noisy notes in v15.16
 

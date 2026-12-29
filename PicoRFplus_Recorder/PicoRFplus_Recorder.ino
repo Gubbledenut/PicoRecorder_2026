@@ -1,5 +1,5 @@
 /*
- * PicoRFplus_Recorder v16.2 | Seeed XIAO nRF52840 Plus | USB MIDI + BLE MIDI
+ * PicoRFplus_Recorder v16.3 | Seeed XIAO nRF52840 Plus | USB MIDI + BLE MIDI
  * Adapted from Picocorder v11. OpenPipe PC9 settings, PC10 monitor and PC11 play mode.
  * Original Teensycorder © 2020 Michael Koopman, KOOP Instruments
  * https://www.koopinstruments.com/instrument-projects/teensycorder
@@ -101,7 +101,7 @@ int readIndex = 0;
 long breathTotal = 0;
 
 // Set separateReset to false for legacy 3x3 wiring. See Wiring.h.
-constexpr char firmwareVersion[] = "XIAO nRF52840 Plus recorder v16.2";
+constexpr char firmwareVersion[] = "XIAO nRF52840 Plus recorder v16.3";
 constexpr bool separateReset = true;
 // Row-major switch IDs also define the bit order in the OpenPipe monitor.
 enum ButtonId {
@@ -644,7 +644,7 @@ void processFrame(const uint8_t *d, size_t length, bool ble) {
 #endif
     // GET 7 returns only the firmware version. PC9 settings stay unchanged.
     if (cmd==1 && length==10 && d[8]==7) {
-      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,16,2,0xf7};
+      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,16,3,0xf7};
       replyFrame(ble,info,sizeof(info));
       return;
     }
@@ -929,6 +929,17 @@ void handleAux(uint8_t index, bool pressed) {
   } else triggerAuxAction(mode,pressed);
 }
 
+// Defer single presses briefly so a pair can reset one offset without
+// first playing a step. The normal MIDI/touch scan never waits.
+int octaveSteps=0, semitoneSteps=0;
+uint8_t pendingPitch=0;
+uint32_t pitchTime[4]={};
+void applyPitchStep(int i) {
+  if(i<2)octaveSteps+=i==0?1:-1;
+  else semitoneSteps+=i==2?1:-1;
+  transpose=12*octaveSteps+semitoneSteps;
+  pendingPitch&=~(1u<<i);
+}
 void handleButtons() {
   static uint16_t previous = 0;
   static uint32_t changed[9] = {};
@@ -940,21 +951,32 @@ void handleButtons() {
     const bool level = (raw & bit) ? LOW : HIGH;
     if (now - changed[i] < 12 || level == lastButtonState[i]) continue;
     lastButtonState[i] = level;
+    if(i<4){
+      if(level==LOW){
+        recordedButtonPress(i);
+        if(lastButtonState[i^1]==LOW){
+          pendingPitch&=~(3u<<(i&2));
+          if(i<2)octaveSteps=0;
+          else semitoneSteps=0;
+          transpose=12*octaveSteps+semitoneSteps;
+        }else{
+          pendingPitch|=bit;
+          pitchTime[i]=now;
+        }
+      }else if(pendingPitch&bit)applyPitchStep(i);
+      continue;
+    }
     if (level == LOW) {
       recordedButtonPress(i);
       if(i>=4 && i<=7 && Motion::button(i-3,true))continue;
       switch (i) {
-        case BTN_UP_TL:  transpose += 12; break; // Octave Up
-        case BTN_UP_TR:  transpose -= 12; break; // Octave Down
-        case BTN_UP_BL:  transpose += 1;  break; // Semitone Up
-        case BTN_UP_BR:  transpose -= 1;  break; // Semitone Down
         case BTN_LOW_TL: handleAux(2,true); break;
         case BTN_LOW_TR: handleAux(3,true); break;
         case BTN_LOW_BL: handleAux(0,true); break;
         case BTN_LOW_BR: handleAux(1,true); break;
         case BTN_META:
           midiPanic();
-          transpose = 0;
+          pendingPitch=0; octaveSteps=semitoneSteps=transpose=0;
           calibrateTouchPads();
           recordedButtonPress(i); // Show reset after the blocking calibration.
           break;
@@ -963,6 +985,8 @@ void handleButtons() {
       if(!Motion::button(i-3,false))handleAux((i-2)%4,false);
     }
   }
+  for(int i=0;i<4;i++)
+    if((pendingPitch&(1u<<i)) && now-pitchTime[i]>=55)applyPitchStep(i);
   previous = raw;
 }
 

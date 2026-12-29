@@ -4,6 +4,12 @@
 
 Versions vary by board. Check the [board table](README.md#boards-and-wiring) before choosing a sketch.
 
+## 16.3 · Pico 2 W and RF Plus
+
+Both boards support SW1 + SW2 to reset octave and SW3 + SW4 to reset semitone independently. RF Plus otherwise retains its existing controls and MIDI-only output.
+
+Pico 2 W adds 32 Bressan Alto A440 samples for the optional DAC and Wi-Fi player, with C4 as the starting pitch. SW5 and SW6 default to headphone volume. Motion defaults to SW7 and SW8. Saved assignments take priority. Use Configurator 26.2.68 or the recorder Wi-Fi page to change them.
+
 ## 16.2 · RF Plus only
 
 Added per-pad noise calibration, adjustable triggers, thumb release controls and optional MIDI flattement. Configurator 26.2.61 can monitor and save these separately.

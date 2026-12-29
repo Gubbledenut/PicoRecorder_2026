@@ -1,5 +1,5 @@
 // PicoDisplay - Raspberry Pi Pico 2 W. TLV320 setup adapted from OpenPipe 2026.
-// Traverso recordings by Itai Weissman, Dgtal Revival, used with permission.
+// Bressan Alto A440. See ATTRIBUTION.
 #include <Arduino.h>
 #include <Wire.h>
 #include <Adafruit_TLV320DAC3100.h>
@@ -9,10 +9,9 @@
 #include "RecorderAudio.h"
 
 namespace {
-struct AudioSample { const int16_t *pcm; uint32_t frames; float rootHz; };
+struct AudioSample { const int16_t *pcm; uint32_t frames; float rootHz; uint32_t loopStart; };
 struct ChanterSample { AudioSample audio; uint8_t midiNote; };
-struct AudioBank { const ChanterSample *chanter; size_t chanterCount; const AudioSample *drone; };
-#include "TraversoSamples.h"
+#include "BressanSamples.h"
 
 // Audio uses the RP2350 PIO peripheral and DMA. One 32-bit stereo frame per word.
 constexpr float fs=44100.f;
@@ -26,16 +25,13 @@ Tuning pitch[128];
 Adafruit_TLV320DAC3100 codec;
 
 float sampleRoot(const ChanterSample &entry) {
-  // The two lowest recordings contain 16 and 32 complete cycles.
-  if (entry.midiNote==58) return 16*fs/entry.audio.frames;
-  if (entry.midiNote==60) return 32*fs/entry.audio.frames;
   return entry.audio.rootHz;
 }
 
 void tune() {
   for (int n=0; n<128; ++n) {
-    auto best = &traversoNotes[0];
-    for (const auto &s : traversoNotes)
+    auto best = &bressanNotes[0];
+    for (const auto &s : bressanNotes)
       if (abs(n-int(s.midiNote)) < abs(n-int(best->midiNote))) best=&s;
     const auto &sample = best->audio;
     float root = sampleRoot(*best);
@@ -44,39 +40,42 @@ void tune() {
   }
 }
 
-// Each voice has its own phase and gain envelope. Reserve half the
-// signed output range for each voice so even unison cannot clip.
+// The first traversal includes the recorded attack. Subsequent passes
+// wrap only the crossfaded sustain. Keep a separate outgoing voice.
 struct Voice {
-  int active=60, gain=0, requested=0, last=0;
+  int active=60, gain=0, requested=0;
   uint32_t phase=0;
-
-  void set(int note, int level) {
-    requested = note>=0 && note<128 ? level : 0;
-    if (requested && active!=note) {
-      active=note;
-      phase=0;
-    }
-  }
-
-  int next(float ratio=1.f) {
-    if (!requested && !gain) return 0;
+  unsigned attack=0,release=0;
+  int next(float ratio=1.f){
+    if(!requested && !release)return 0;
     const auto &t=pitch[active];
     const auto &s=*t.sample;
-    int delta=requested-gain;
-    gain+=abs(delta)<64 ? delta : delta/64;
-    const unsigned i=phase>>16;
-    int a=s.pcm[i], b=s.pcm[i+1==s.frames?0:i+1];
+    unsigned i=phase>>16;
+    int a=s.pcm[i], b=s.pcm[i+1==s.frames?s.loopStart:i+1];
     int value=a+((b-a)*int((phase>>8)&255))/256;
     phase+=uint32_t(t.step*ratio);
-    const uint32_t end=s.frames<<16;
-    while(phase>=end) phase-=end;
-    int out=(value*gain)/32768;
-    last+=(out-last)*3/4;
-    if (!gain) last=0;
-    return last;
+    while(phase>=(s.frames<<16))phase-=(s.frames-s.loopStart)<<16;
+    if(release)return (value*gain/32768)*int(release--)/529;
+    gain+=(requested-gain)/64;
+    if(attack<353)++attack;
+    return (value*gain/32768)*int(attack)/353;
   }
 };
-Voice melody, held;
+Voice melody,tail;
+void setMelody(int note,int level){
+  if(note<0 || note>127)level=0;
+  if(melody.requested && (!level || note!=melody.active)){
+    tail=melody;
+    tail.gain=tail.gain*int(tail.attack)/353;
+    tail.requested=0;
+    tail.release=529;
+    melody=Voice{};
+  }
+  if(level){
+    if(!melody.requested){melody.active=note;melody.gain=level;}
+    melody.requested=level;
+  }
+}
 
 float bendTarget=1,modTarget=0;
 void fillBlock(uint32_t *dst) {
@@ -87,19 +86,19 @@ void fillBlock(uint32_t *dst) {
   const float inc=(target-ratio)/frames;
   for (unsigned j=0;j<frames;j++) {
     ratio+=inc;
-    const int mixed=melody.next(ratio)+held.next();
+    const int mixed=melody.next(ratio)+tail.next(ratio);
     dst[j]=uint32_t(uint16_t(mixed))*0x10001u;
   }
 }
 }
 
 const int16_t *recorderSample(unsigned index, uint32_t &count, int &midi, float &root) {
-  if (index >= traverso.chanterCount) return nullptr;
-  const auto &entry = traversoNotes[index];
-  count = entry.audio.frames;
+  if (index >= sizeof(bressanNotes)/sizeof(*bressanNotes)) return nullptr;
+  const auto &entry = bressanNotes[index];
+  count = entry.audio.frames-entry.audio.loopStart;
   midi = entry.midiNote;
   root = sampleRoot(entry);
-  return entry.audio.pcm;
+  return entry.audio.pcm+entry.audio.loopStart;
 }
 
 void serviceRecorderAudio() {
@@ -111,10 +110,8 @@ void serviceRecorderAudio() {
   }
 }
 
-void setRecorderAudio(int note, int breath, int heldNote, int droneLevel, int master) {
-  // Both pot values are 0..1024. The held voice survives breath release.
-  melody.set(note,(constrain(breath,0,127)*128*master+512)/1024);
-  held.set(heldNote,(droneLevel*16*master+512)/1024);
+void setRecorderAudio(int note,int breath,int master) {
+  setMelody(note,(constrain(breath,0,127)*128*master+512)/1024);
 }
 
 bool beginRecorderAudio(bool speaker,int levelDb) {

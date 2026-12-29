@@ -27,7 +27,7 @@ enum Route {Off,Expression,Bend,Vibrato,Volume}; // 5+n sends CC n
 // Flags: enabled, invert pitch/roll/turn, calibrated, gestures, magnetic heading.
 // Routes, sensitivity, dead zone, smoothing, span, toggle, centre,
 // flick up/down, shake, gesture threshold, 3 signed reference values.
-uint8_t cfg[N]={0,Expression,Bend,Vibrato,50,5,1,2,1,2,1,2,4,120,0,64,0,64,0,64};
+uint8_t cfg[N]={0,Expression,Bend,Vibrato,50,5,1,2,3,4,1,2,4,120,0,64,0,64,0,64};
 bool found=false,ready=false,paused=false,watching=false;
 uint32_t last=0,watch=0,gestureTime=0,ornamentStart=0;
 uint8_t errors=0,gesture=0,ornament=0;

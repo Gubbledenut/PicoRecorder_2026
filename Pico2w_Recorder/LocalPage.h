@@ -14,16 +14,16 @@ input,select{width:100%;background:#122421;color:white;margin-top:5px}button{cur
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
 footer{background:#101918;position:sticky;bottom:0;padding:10px 0}p{line-height:1.4}#result{display:block;margin:8px 0}
 input[type=range]{width:100%;accent-color:#88e9bc;padding:0}</style></head><body>
-<header><h1>Pico 2W Wireless</h1><small>Recorder · v16.1</small></header>
+<header><h1>Pico 2W Wireless</h1><small>Recorder · v16.3</small></header>
 <div id="status" role="status">Connecting…</div>
 <section><div class="row"><strong id="note">—</strong><span id="pressure"></span></div>
 <progress id="meter" max="4095" value="0"></progress>
 <p>Touch pads</p><div id="pads"></div><small>T = thumb · L/R = left/right · B = bell</small>
 <p>Switches</p><div id="keys"></div></section>
-<details open><summary>Traverso audio</summary>
+<details open><summary>Bressan Alto audio</summary>
 <p class="row"><button type="button" id="speaker" aria-pressed="false">🔇 Speaker muted</button><small id="soundInfo">Tap to play on this device.</small></p>
 <label>Master volume <output id="masterPct"></output><input id="master" type="range" value="70"></label>
-<small>Traverso samples · Itai Weissman / Dgtal Revival</small></details>
+<small>Bressan Alto A440 · The Bate Collection, University of Oxford</small></details>
 <details><summary>Sensor diagnostics</summary><small id="scans"></small></details>
 <form id="editor"><details open><summary>Playing settings</summary><div class="grid" id="play"></div></details>
 <details><summary>Programmable switches</summary><div class="grid" id="switches"></div></details>
@@ -48,7 +48,7 @@ field(1,"Touch threshold",null,3,40);field(4,"Latency · 44.1 kHz",["32 · 0.73 
 field(5,"Hold (ms)",null,4,120);
 fields[4].onchange=()=>fields[5].value=[20,25,30,40,55][fields[4].value];
 for(let n=0;n<4;n++){
- field(7+n,"SW"+(5+n),["Disabled","Bend up","Bend down","Sustain","Modulation","Glide","Drone hold","Next program","Previous program","MIDI CC","Panic"]);
+ field(7+n,"SW"+(5+n),["Disabled","Bend up","Bend down","Sustain","Modulation","Glide","Drone hold","Next program","Previous program","MIDI CC","Panic","DAC volume +","DAC volume -"]);
  field(11+n,"CC number",null,0,119);
  fields[7+n].onchange=()=>fields[11+n].disabled=fields[7+n].value!=="9";
 }
@@ -107,7 +107,7 @@ function mute(reason){
 }
 async function samples(){
   const list=[];
-  for(let i=0;i<6;i++){
+  for(let i=0;i<32;i++){
     const r=await fetch("/sample?id="+i,{signal:AbortSignal.timeout(8000)});
     if(!r.ok)throw Error();
     const hz=Number(r.headers.get("X-Root-Hz")),note=Number(r.headers.get("X-Note"));
@@ -124,7 +124,7 @@ speaker.onclick=async()=>{
   const id=++run;
   speaker.setAttribute("aria-pressed","true");
   speaker.textContent="Cancel";
-  info.textContent="Loading Traverso…";
+  info.textContent="Loading Bressan Alto…";
   try{
     ctx ||= new (window.AudioContext||window.webkitAudioContext)({latencyHint:"interactive"});
     await ctx.resume();
