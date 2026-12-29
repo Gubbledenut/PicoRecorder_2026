@@ -1,10 +1,27 @@
-# Pico2w_Recorder v16.3
+# Pico2w_Recorder v16.4
 
 Open [Pico2w_Recorder.ino](Pico2w_Recorder.ino) in Arduino IDE. Keep the entire folder together. See the [wiring guide with joystick and motion pinouts](Pico2w-Wiring.pdf) and [pin reference](Wiring.h).
 
+## Touch recovery and diagnostics
+
+Leave all pads uncovered during startup or reconnection. Open Arduino Serial Monitor at 115200 baud on the Pico USB port. A status pair repeats every two seconds. MIDI remains available during calibration.
+
+| MPR121 message | Meaning |
+| --- | --- |
+| no ACK | No response at 0x5A. Check power, ground, address, GP4 SDA and GP5 SCL. |
+| bus timeout | The shared bus timed out. Check the other connected modules too. |
+| init failed | The address responded but reset or configuration verification failed. |
+| release pads | Keep fingers clear for about two seconds while the resting levels settle. |
+| cal read failed / scan lost | Calibration reads failed or repeated scans failed. The recorder retries automatically. |
+| ready | All 12 electrodes were enabled and calibration completed. The error count is cumulative since power-up. |
+
+Initialisation runs at 100 kHz. Normal scans use 400 kHz until a read error causes fallback to 100 kHz. Four consecutive scan failures stop the playing note and trigger recovery after one second. Failed setup retries every two seconds. SW9 still sends MIDI panic, resets pitch and starts a fresh calibration.
+
+DAC and motion messages report setup results. DAC off means the build skips the codec. A fitted DAC still shares the physical bus. Motion absent/init failed with 0x00 means there is no active motion device. Neither optional module is required to play via MIDI.
+
 ## Optional motion control · MPU6050, ICM-20689 or BNO055
 
-Pico2w_Recorder 16.3 works with or without the sensor. No library, build flag or extra analogue input is required. Motion and gestures start off. Fit one sensor before powering up. Startup checks 0x28 and 0x29 for a BNO055 first, then 0x68 and 0x69 for an MPU6050 or ICM-20689. The first recognised sensor is used. Swapping sensor families keeps the saved mappings but clears the active reference and disables motion until recalibrated. A missing sensor leaves the normal switches, joystick and fingering available. The wiring PDF has a motion sheet on page 6.
+Pico2w_Recorder 16.4 works with or without the sensor. No library, build flag or extra analogue input is required. Motion and gestures start off. Fit one sensor before powering up. Startup checks 0x28 and 0x29 for a BNO055 first, then 0x68 and 0x69 for an MPU6050 or ICM-20689. The first recognised sensor is used. Swapping sensor families keeps the saved mappings but clears the active reference and disables motion until recalibrated. A missing sensor leaves the normal switches, joystick and fingering available. The wiring PDF has a motion sheet on page 6.
 
 ### Connect and mount
 
@@ -29,7 +46,7 @@ Join SDA to SDA and SCL to SCL in parallel. Keep the branch short. The touch boa
 
 ### Set up and play
 
-1. Upload the 16.3 sketch with the same pressure sensor, audio and joystick build choices you use now. Reconnect in OpenPipe Configurator 26.2.68 over USB MIDI or Bluetooth MIDI. Use the full Configurator to edit motion. The Pico’s own Wi-Fi player follows the saved settings.
+1. Upload the 16.4 sketch with the same pressure sensor, audio and joystick build choices you use now. Reconnect in OpenPipe Configurator 26.2.68 over USB MIDI or Bluetooth MIDI. Use the full Configurator to edit motion. The Pico’s own Wi-Fi player follows the saved settings.
 2. Expand **Motion control** and check the displayed model and address. The dot and readings work with output off. If the panel is missing, confirm the two versions, 3.3 V supply, common ground, SDA/SCL and the address strap. Power cycle after correcting wiring.
 3. In playing position, stop blowing, release the switches, stop Drone Hold and release playing contacts in Touch mode. Hold the instrument still, wait for readings and press **Calibrate position**. This sets neutral pitch and roll and measures the resting turn rate. Calibrate again if the playing angle changes.
 4. Tick **Enable motion control** and choose **Apply motion**. Hold one note. Slowly raise the bell, roll the body and sweep it sideways in turn. Use **Invert** if an axis runs backwards. With the stick centred, use modest movements first.
@@ -141,7 +158,7 @@ Version 15.15 sends pending Bluetooth notes at the end of a scan. Actual latency
 | Option | Supplied value | Function |
 | --- | --- | --- |
 | PRESSURE_SENSOR | 2 | 1 for MPX5010GP, 2 for XGZP6847A |
-| USE_DAC | 1 | Set to 0 to skip the TLV320DAC3100. MIDI works if the DAC is absent. |
+| USE_DAC | 1 | Set to 0 to skip TLV320DAC3100 headphones. MIDI works if the DAC is absent. |
 | USE_JOYSTICK | 1 | Set to 0 when omitted. Calibrate and enable in Configurator when fitted. |
 
 ## Parts list

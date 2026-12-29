@@ -4,6 +4,10 @@
 
 Versions vary by board. Check the [board table](README.md#boards-and-wiring) before choosing a sketch.
 
+## 16.4 · Pico 2 W
+
+The MPR121 starts at 100 kHz and retries automatically after failed setup or repeated scan errors. Calibration runs in steps to keep MIDI responsive. Serial Monitor at 115200 baud reports touch, DAC and motion status. Optional DAC audio remains enabled by default.
+
 ## 16.3 · Pico 2 W and RF Plus
 
 Both boards support SW1 + SW2 to reset octave and SW3 + SW4 to reset semitone independently. RF Plus otherwise retains its existing controls and MIDI-only output.

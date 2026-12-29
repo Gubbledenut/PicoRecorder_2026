@@ -1,5 +1,5 @@
 /*
- * Pico2w_Recorder v16.3 - USB MIDI + Wi-Fi and BLE + optional TLV320DAC3100 (v14 base - Breath input protection, button monitor, OpenPipe configuration, Fast scan, Baroque fingerings with bell override and transition filtering)
+ * Pico2w_Recorder v16.4 - USB MIDI + Wi-Fi and BLE + optional TLV320DAC3100 (v14 base - Breath input protection, button monitor, OpenPipe configuration, Fast scan, Baroque fingerings with bell override and transition filtering)
  * Raspberry Pi Pico W / Pico 2 W Port of KOOP Instruments Teensycorder
  *
  * Original Teensycorder © 2020 Michael Koopman, KOOP Instruments
@@ -463,10 +463,6 @@ struct TouchFilter {
 };
 TouchFilter padFilter;
 
-int padSignal(uint8_t i) {
-  return (int)cap.baselineData(i) - (int)cap.filteredData(i);
-}
-
 bool readBlock(uint8_t reg, uint8_t *data, uint8_t count) {
   Wire.beginTransmission(0x5A);
   Wire.write(reg);
@@ -476,19 +472,51 @@ bool readBlock(uint8_t reg, uint8_t *data, uint8_t count) {
   return true;
 }
 
-uint16_t readPads() {
+const char *touchStatus="waiting";
+uint32_t nextTouchCheck=0, healthCheck=0;
+uint8_t calibrationCount=0, scanFailures=0;
+int calibrationSum[12];
+bool calibrating=false;
+
+void restartTouch(const char *reason, uint32_t waitMs) {
+  touchStatus=reason;
+  padsOK=calibrating=false;
+  activePads=0;
+  padFilter=TouchFilter{};
+  scanFailures=0;
+  nextTouchCheck=millis()+waitMs;
+}
+
+bool readElectrodes() {
   uint8_t filtered[24], baseline[12];
   if (!readBlock(MPR121_FILTDATA_0L, filtered, 24) ||
-      !readBlock(MPR121_BASELINE_0, baseline, 12)) {
+      !readBlock(MPR121_BASELINE_0, baseline, 12)) return false;
+  for (int i=0;i<12;++i)
+    drops[i]=(baseline[i]<<2)-(filtered[2*i] | (filtered[2*i+1]<<8));
+  return true;
+}
+
+bool electrodesRunning() {
+  uint8_t ecr;
+  return readBlock(MPR121_ECR,&ecr,1) && (ecr & 15)==12;
+}
+
+uint16_t readPads() {
+  bool healthy=true;
+  if (int32_t(millis()-healthCheck)>=0) {
+    healthCheck=millis()+1000;
+    healthy=electrodesRunning();
+    if (!healthy) healthCheck=millis();
+  }
+  if (!healthy || !readElectrodes()) {
     ++padReadErrors;
     touchClock=100000; Wire.setClock(touchClock); // Fall back for longer wiring.
     activePads=padFilter.failed(activePads,micros());
+    if (++scanFailures>=4) restartTouch("scan lost",1000);
     return activePads;
   }
-  for (int i = 0; i < 12; ++i) {
-    int value = filtered[2*i] | (filtered[2*i+1] << 8);
-    drops[i] = (baseline[i] << 2) - value - rest[i];
-  }
+  scanFailures=0;
+  for (int i=0;i<12;++i) drops[i]-=rest[i];
   activePads=padFilter.update(activePads,drops,touchLevel,micros());
   return activePads;
 }
@@ -512,27 +540,54 @@ bool breathGate(int pressure) {
 }
 
 void calibrateTouchPads() {
-  breathArmed = false;
-  restSamples = 0;
-  padsOK=false;
-  padFilter=TouchFilter{};
-  activePads=0;
-  if (!cap.begin(0x5A, &Wire, 5, 3)) {
-    if (Serial) Serial.println("MPR121 missing at 0x5A. Check GP4 SDA and GP5 SCL.");
+  breathArmed=false;
+  restSamples=0;
+  restartTouch("starting",0);
+}
+
+// One calibration sample per pass so USB, BLE and audio keep running.
+void serviceTouchStartup() {
+  if (padsOK || int32_t(millis()-nextTouchCheck)<0) return;
+  if (!calibrating) {
+    touchClock=100000;
+    Wire.setClock(touchClock);
+    Wire.clearTimeoutFlag();
+    Wire.beginTransmission(0x5A);
+    if (Wire.endTransmission()!=0) {
+      restartTouch(Wire.getTimeoutFlag() ? "bus timeout" : "no ACK",2000);
+      return;
+    }
+    if (!cap.begin(0x5A,&Wire,5,3) || !electrodesRunning() || Wire.getTimeoutFlag()) {
+      restartTouch("init failed",2000);
+      return;
+    }
+    memset(calibrationSum,0,sizeof calibrationSum);
+    calibrationCount=0;
+    calibrating=true;
+    touchStatus="release pads";
+    nextTouchCheck=millis()+1200;
     return;
   }
-  padsOK=true;
-  touchClock=400000; Wire.setClock(touchClock);
-  delay(1200);
-  int sums[12] = {};
-  for (int sample = 0; sample < 32; ++sample) {
-    for (int i = 0; i < 12; ++i) sums[i] += padSignal(i);
-    delay(10);
+  if (!readElectrodes()) {
+    ++padReadErrors;
+    restartTouch("cal read failed",2000);
+    return;
   }
-  for (int i = 0; i < 12; ++i)
-    rest[i] = (sums[i] + (sums[i] < 0 ? -16 : 16)) / 32;
-  activePads = 0;
-  isBlowing = false;
+  for (int i=0;i<12;++i) calibrationSum[i]+=drops[i];
+  nextTouchCheck=millis()+10;
+  if (++calibrationCount<32) return;
+  for (int i=0;i<12;++i) {
+    int sum=calibrationSum[i];
+    rest[i]=(sum+(sum<0?-16:16))/32;
+  }
+  calibrating=false;
+  padsOK=true;
+  healthCheck=millis();
+  touchStatus="ready";
+  if (!padReadErrors) {
+    touchClock=400000;
+    Wire.setClock(touchClock);
+  }
 }
 
 int lastPressure = 0;
@@ -679,7 +734,7 @@ struct RecorderCallbacks : MIDI_Callbacks {
     }
     // GET 7 returns only the firmware version. PC9 settings stay unchanged.
     if (cmd==1 && msg.length==10 && d[8]==7) {
-      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,16,3,0xf7};
+      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,16,4,0xf7};
       if (&port==&midi_usb) midi_usb.sendSysEx(info);
       else if (midi_ble) midi_ble->sendSysEx(info);
       return;
@@ -763,6 +818,8 @@ void setup() {
   Wire.setSDA(I2C_SDA_PIN);
   Wire.setSCL(I2C_SCL_PIN);
   Wire.begin();
+  Wire.setClock(100000);
+  Wire.setTimeout(15,true);
   manualCC[7]=manualCC[11]=127;
 
   MIDI_Interface::beginAll();
@@ -773,6 +830,7 @@ void setup() {
 
   Serial.begin(115200);
   calibrateTouchPads();
+  serviceTouchStartup();
   if (radioMode & radioAP) startAccessPoint();
   if(USE_DAC) dacOK=beginRecorderAudio(false,-24);
 }
@@ -1062,6 +1120,18 @@ void scanRecorder() {
   if (micros() - scanStart < 1000) return;
   scanStart = micros();
   handleButtons();
+  serviceTouchStartup();
+  static uint32_t nextReport=0;
+  static bool reportDevices=false;
+  if (Serial && int32_t(millis()-nextReport)>=0 && Serial.availableForWrite()>=60) {
+    nextReport=millis()+(reportDevices?1900:100);
+    reportDevices=!reportDevices;
+    if (reportDevices) Serial.printf("MPR121 0x5A %s errors=%lu\n",touchStatus,(unsigned long)padReadErrors);
+    else
+      Serial.printf("DAC %s | Motion %s 0x%02X\n",!USE_DAC?"off":dacOK?"ready":"failed",
+        !Motion::found?"absent/init failed":Motion::bno?"BNO055":Motion::icm?"ICM20689":"MPU6050",
+        Motion::found?Motion::addr:0);
+  }
 
   int pressure = lastPressure = getSmoothedPressure();
   uint16_t touched = padsOK ? readPads() : 0;
@@ -1090,7 +1160,7 @@ void scanRecorder() {
 
   static LastContact contact;
   const bool touchGate = contact.open(touched, isBlowing, touchOnly && padFilter.valid, micros());
-  const bool gateOpen = touchOnly ? touchGate : breathGate(pressure);
+  const bool gateOpen = padsOK && (touchOnly ? touchGate : breathGate(pressure));
   if (panicMuted) {
     if (!panicHeld && !gateOpen) panicMuted = false;
     return;
