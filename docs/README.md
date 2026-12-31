@@ -1,0 +1,27 @@
+# PicoRecorder Configurator 1.0.0
+
+A recorder-only web app with built-in **1740 Traverso**, local sample import and offline playback. It runs separately from the Mac Local Configurator and the shared OpenPipe Configurator.
+
+## Play
+
+1. Open the [PicoRecorder Configurator](https://gubbledenut.github.io/PicoRecorder_2026/) in Chrome after the site has been published.
+2. Connect your recorder with a USB data cable. Select **Connect MIDI** and allow MIDI and SysEx. For Bluetooth, use a paired MIDI port or **Connect Bluetooth** where available.
+3. Only responding PicoRecorders appear in the device selector. Select yours if more than one is listed.
+4. Turn on **Speaker**. The default is **1740 Traverso** with drone muted, Alto F4 and A4 at 440 Hz. Choose Touch or Breath on supported instruments.
+5. Select a preset to change the base pitch. Playback pitch follows supported octave and semitone switches. Tuning and imported banks affect browser playback only. Use the recorder panels for button assignments, fingerings, sensors and other settings supported by the connected firmware.
+
+## Personal recordings
+
+Choose **Import folder** for a simple SFZ bank with its audio files, or **Import files** for labelled recordings such as F4.wav or 65.wav. Import the folder containing all referenced subfolders. SFZ includes, macros and advanced sampler features are unsupported. Decoding depends on browser support. Choose **Configurator sounds** under Source to return to the built-in banks.
+
+The browser stores copies in IndexedDB on this device. The app does not upload them or edit the originals. Import again after editing the source recordings. Removing a bank, clearing site data or browser storage eviction can remove these copies. Keep the originals.
+
+Wait for **Offline ready** before disconnecting. Install the app from Chrome where supported. Open it again at the same address in the same browser profile. MIDI and Bluetooth support depend on the device and browser.
+
+## Hosting and development
+
+Publish the main branch's /docs directory using GitHub Pages. For local testing, run `python3 -m http.server 8746 --bind 127.0.0.1 --directory docs` from the repository root and open http://127.0.0.1:8746/. Run `node tests/recorder.js` to exercise simulated recorder messages. Change the cache version in offline-worker.js when updating assets.
+
+## Credits
+
+Adapted from OpenPipe 2026 and Local Configurator by David Jacobs, based on OpenPipe by Xulio Coira and OpenPipe Labs and Teensycorder by Michael Koopman of KOOP Instruments. 1740 Traverso recordings by Itai Weissman of [Dgtal Revival](https://www.dgtalrevival.com/), used with permission. See the [project credits](../README.md#credits-and-attribution) and [OpenPipe sample sources](https://github.com/Gubbledenut/openpipe-chanter-2026/tree/main/samples).

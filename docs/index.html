@@ -1,0 +1,732 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101527">
+  <link rel="manifest" href="app.webmanifest">
+  <link rel="icon" href="recorder-192.png">
+
+  <title>PicoRecorder Configurator 1.0.0</title>
+  <meta name="description" content="Configure your PicoRecorder and play local samples over USB or Bluetooth MIDI.">
+  <link rel="stylesheet" href="styles.css?recorder=2&amp;staff=1&amp;v=1.0.0&amp;buttons=2">
+  <script defer src="i18n.js?v=1.0.0"></script>
+  <script defer src="live-audio.js?level=2&amp;bend=1&amp;v=1.0.0"></script>
+  <script defer src="mobile.js?v=1.0.0"></script>
+  <script defer src="configurator.js?live=1&amp;recorder=2&amp;level=3&amp;mode=1&amp;latency=1&amp;v=1.0.0&amp;buttons=1&amp;breath=2&amp;tonic=2&amp;thumb=1&amp;warbl=2&amp;solfege=2&amp;single=3"></script>
+
+  <script defer src="ble-offline.js?v=1.0.0"></script>
+  <script defer src="offline.js"></script>
+  <script defer src="local.js?v=1.0.0"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="header-title">
+        <h1>PicoRecorder Configurator</h1>
+        <small class="configurator-version"> 1.0.0</small>
+        <small id="offline-status" role="status"></small>
+        <button type="button" id="install-app" hidden>Install app</button>
+      </div>
+      <div class="language-picker">
+        <label for="language-choice"><span data-i18n>Language</span></label>
+        <select id="language-choice">
+          <option value="auto" data-i18n>Automatic</option>
+          <option value="en" lang="en">English</option>
+          <option value="es" lang="es">Español</option>
+          <option value="fr" lang="fr">Français</option>
+          <option value="de" lang="de">Deutsch</option>
+        </select>
+      </div>
+    </header>
+    <section class="local-panel">
+      <h2>Local sample library</h2>
+      <div class="lc-grid">
+        <label>Source<select id="lc-folder"></select></label>
+        <label>Instrument and articulation<select id="lc-bank"></select></label>
+        <label>Playback pitch<select id="lc-shift" aria-describedby="lc-hardware"><option value="0">Auto</option></select><small id="lc-hardware" aria-live="polite" hidden></small></label>
+        <div>
+          <label>A4 tuning<select id="lc-tuning">
+            <option value="440">440 Hz (default)</option>
+            <option value="442">442 Hz</option>
+            <option value="415">415 Hz</option>
+            <option value="392">392 Hz</option>
+            <option value="custom">Custom</option>
+          </select></label>
+          <label id="lc-custom-box" hidden>Custom A4 (Hz)
+            <input id="lc-custom" type="number" min="300" max="600" step="any" required value="440" aria-describedby="lc-tuning-help">
+            <small id="lc-tuning-help" role="status">300–600 Hz</small>
+          </label>
+        </div>
+      </div>
+      <strong id="lc-range" hidden></strong>
+      <p id="lc-status" role="status">Reading local library…</p>
+      <fieldset id="lc-presets" class="lc-recorder-only" disabled>
+        <legend>Recorder preset</legend>
+        <button type="button" data-base="84" aria-pressed="false">Garklein
+C6</button>
+        <button type="button" data-base="77" aria-pressed="false">Sopranino
+F5</button>
+        <button type="button" data-base="72" aria-pressed="false">Soprano
+C5</button>
+        <button type="button" data-base="65" aria-pressed="true">Alto
+F4</button>
+        <button type="button" data-base="60" aria-pressed="false">Tenor
+C4</button>
+        <button type="button" data-base="53" aria-pressed="false">Bass
+F3</button>
+        <button type="button" data-base="48" aria-pressed="false">Great Bass
+C3</button>
+      </fieldset>
+      <output id="lc-pitch"></output>
+      <fieldset id="lc-manage">
+        <button id="lc-add" class="secondary">Import files</button>
+        <button id="lc-scan" class="secondary">Import folder</button>
+        <button id="lc-remove" disabled class="secondary">Remove bank</button>
+      </fieldset>
+      <input hidden multiple type="file" id="pick-files"><input hidden multiple type="file" id="pick-folder" webkitdirectory>
+      <p class="hint">Import an SFZ folder or named recordings such as F4.wav. Copies stay in this browser. Removing a bank leaves the original files untouched.</p>
+      <div id="lc-message" role="status"></div>
+      <div class="lc-chanter-only">
+        <label id="lc-level">Local melody <input id="lc-melody" type="range" min="0" max="100" value="75"> <output id="lc-percent">75%</output></label>
+        <p class="hint">Select a folder under Source and turn on Speaker. Zero maps the default chanter tonic to the bank’s lowest note. An applied tonic takes priority before the offset is added. The Audio panel still controls the built-in drone and hardware sounds. Choose Configurator sounds to restore the built-in melody.</p>
+      </div>
+      <p class="hint lc-recorder-only">A preset sets the lowest note and resets Playback pitch to Auto. The sample bank stays selected. The recorder’s octave and semitone switches add to this pitch. SW1 + SW2 reset octaves and SW3 + SW4 reset semitones on supported recorders.</p>
+    </section>
+    <section class="connection-panel" aria-labelledby="connection-title">
+      <h2 id="connection-title"><span data-i18n>Connection</span></h2>
+      <p id="chanter-guide"><span data-i18n>Connect your PicoRecorder by USB MIDI or Bluetooth to show its settings.</span></p>
+      <div class="connection-controls">
+      <div class="connection-buttons">
+      <button type="button" id="connect"><span data-i18n>Connect MIDI</span></button>
+      <button type="button" id="connect-bluetooth" class="secondary" hidden>Connect Bluetooth</button>
+      </div>
+      <div id="ports" hidden>
+        <label for="port"><span data-i18n>MIDI device</span></label>
+        <select id="port"><option value="" data-i18n>Choose a device</option></select>
+      </div>
+      <button type="button" id="speaker" class="secondary" aria-label="Computer speaker" aria-pressed="false" disabled><span data-i18n>🔇 Speaker muted</span></button>
+      <div id="pc-connection" hidden>
+        <div id="pc-bank-control">
+          <label for="pc-bank">Sample set</label>
+          <select id="pc-bank"></select>
+        </div>
+        <div id="pc-mixer">
+          <div class="drone-level">
+            <label for="pc-volume">Melody volume</label>
+            <div><input id="pc-volume" type="range" min="0" max="100" value="75">
+              <output id="pc-level" for="pc-volume">75%</output></div>
+          </div>
+          <div id="pc-drone-control">
+            <label for="pc-drone" data-i18n>Drone note</label>
+            <select id="pc-drone"></select>
+          </div>
+          <div class="drone-level">
+            <label for="pc-mix" id="pc-mix-label" data-i18n>Drone muted</label>
+            <div><input id="pc-mix" type="range" min="0" max="100" value="0" aria-label="Drone level">
+              <output id="pc-mix-level" for="pc-mix">0%</output></div>
+          </div>
+        </div>
+        <div id="pc-device"><span id="pc-model"></span> · <span id="pc-firmware"></span> · <span id="pc-output"></span> <span id="pc-link" role="status"></span></div>
+          <div id="pc-mode-field" hidden>
+            <select id="pc-mode" aria-label="Play mode">
+              <option value="0">Breath</option>
+              <option value="1">Touch</option>
+            </select>
+            <button type="button" id="pc-mode-apply">Apply</button>
+            <button type="button" class="secondary" id="pc-mode-save" title="Save the mode and currently applied settings at startup">Set as default</button>
+          </div>
+        <p class="hint" id="pc-mode-result" role="status"></p>
+        <p id="pc-pressure-warning" role="alert" hidden style="color:#ffd38a"></p>
+        <span id="pc-pressure"></span>
+        <p id="pc-audio-status" role="status"></p>
+      </div>
+      </div>
+      <p id="firmware" hidden>
+        <strong id="board-model"></strong> · <span id="firmware-version"></span> · <span id="midi-mode"></span>
+      </p>
+      <div id="op-pico" hidden>
+        <label for="op-master">Master volume <output id="op-volume">75%</output></label>
+        <input id="op-master" type="range" min="0" max="100" value="75">
+        <p id="op-health" role="status"></p>
+        <details class="chart-toggle" id="op-radio-panel" hidden>
+          <summary>Wireless · <span id="op-radio-now"></span></summary>
+          <label>Next startup
+            <select id="op-radio">
+              <option value="3">All connections</option>
+              <option value="2">USB + Wi-Fi</option>
+              <option value="1">USB + Bluetooth MIDI</option>
+              <option value="0">USB MIDI only</option>
+            </select>
+          </label>
+          <button type="button" id="op-radio-save">Save wireless mode</button>
+          <p id="op-radio-result" role="status"></p>
+          <p>Power cycle after changing modes. For Wi-Fi join <strong>OpenPipe Pico 2W</strong> and open <strong>http://192.168.4.1/</strong>. Use one speaker at a time.</p>
+          <details id="op-credentials" hidden><summary>Show Wi-Fi password</summary><code id="op-key"></code></details>
+        </details>
+      </div>
+      <p id="status" role="status" aria-live="polite"><span data-i18n>Waiting for a connection.</span></p>
+    </section>
+    <section id="warbl-panel" hidden>
+      <h2>WARBL</h2>
+      <p id="warbl-help"></p>
+      <details class="chart-toggle" open><summary>Playing now</summary>
+        <div class="pitch-strip"><strong id="warbl-note">—</strong><span id="warbl-staff"></span>
+          <span id="warbl-drone-display"></span></div>
+        <label>Expression <meter id="warbl-pressure" min="0" max="127"></meter> <output id="warbl-strength"></output></label>
+        <p id="warbl-bend"></p>
+      </details>
+      <details class="chart-toggle" open><summary>Audio</summary>
+        <div class="warbl-options">
+          <label>Sample set<select id="warbl-bank"></select></label>
+          <label>Transpose (semitones)<select id="warbl-shift"></select></label>
+          <label>Pitch bend range<select id="warbl-range"></select></label>
+          <label>Volume · <output id="warbl-level">75%</output><input id="warbl-volume" type="range" min="0" max="100" value="75"></label>
+          <label>Drone while playing<select id="warbl-drone"></select></label>
+          <label>Drone level · <output id="warbl-mix-label"></output><input id="warbl-mix" type="range" min="0" max="100" value="35"></label>
+        </div>
+        <p class="hint">Settings are local to this browser. Match the bend range to your WARBL.</p>
+      </details>
+      <details class="chart-toggle" id="warbl-settings"><summary>Settings</summary>
+        <div id="warbl-engine"></div>
+      </details>
+      <details class="chart-toggle"><summary>Live fingering · suggestions</summary>
+        <div id="warbl-sounding" class="pitch-strip" translate="no"></div>
+        <label>Reference fingering<select id="warbl-reference"></select></label>
+        <p class="hint">Suggested from the incoming MIDI note and the selected chart. Actual hole positions are unknown. ● Closed · ○ Open · ⊖ Either</p>
+        <output id="warbl-match"></output>
+        <a id="warbl-chart" target="_blank" rel="noopener" hidden>
+          <img id="warbl-image" alt="">
+          <span id="warbl-grid" aria-hidden="true"></span>
+        </a>
+      </details>
+      <details class="chart-toggle"><summary>MIDI monitor and buttons</summary>
+        <label>Toggle drone with a momentary button<select id="warbl-cc"></select></label>
+        <p class="hint">Choose a spare CC sent by a WARBL button. Select a drone pitch in Audio first.</p>
+        <output id="warbl-event"></output>
+      </details>
+    </section>
+    <div id="pc-panel" hidden>
+      <div id="pc-pending" hidden>
+        <span id="pc-pending-text" role="status"></span>
+        <button type="button" id="pc-apply-all">Apply all changes</button>
+      </div>
+      <div class="pc-overview">
+        <details class="chart-toggle" id="pc-setup" open>
+          <summary>Fingering Setup</summary>
+          <div class="pc-profile-row">
+            <label>Fingering<select id="pc-profile"><option value="0">Double Hole Recorder</option><option value="1" hidden>Saved legacy profile</option><option value="2">Single Hole Recorder</option></select></label>
+            <div class="pc-profile-actions">
+              <button type="button" id="pc-profile-apply">Apply</button>
+            <button type="button" class="secondary" id="pc-profile-save" title="Save the fingering with the currently applied settings">Set as default</button>
+            </div>
+          </div>
+          <p id="pc-profile-warning" class="hint" hidden>Update SH1106 to v15.11 to save a default fingering.</p>
+          <p id="pc-profile-result" role="status"></p>
+          <p id="pc-caption"></p>
+        </details>
+        <details class="chart-toggle" id="pc-monitor" open>
+          <summary>Notes</summary>
+          <div class="pc-notes">
+            <div>Low C4 becomes<strong id="pc-base">—</strong></div>
+            <div>Fingered pitch<strong id="pc-pitch">—</strong></div>
+            <div><span class="pc-playing-label">Playing</span><strong id="pc-playing">—</strong><span id="pc-staff"></span></div>
+          </div>
+          <div class="pc-shift-slot hint"><span id="pc-shift"></span></div>
+        </details>
+      </div>
+      <details class="chart-toggle" id="pc-fingerings">
+        <summary>Fingering Chart</summary>
+        <p class="hint">● Closed · ○ Open · ⊖ Either · T is the thumb. <span id="pc-pad-help">Paired pads read left to right.</span> Note names follow octave and semitone settings.</p>
+        <div class="pc-contact-row"><span id="pc-live"></span><span id="pc-pads" role="img"></span></div>
+        <a id="pc-image-link" target="_blank" rel="noopener">
+          <img id="pc-image" alt="">
+          <span id="pc-highlight" hidden></span>
+        </a>
+        <p class="hint"><span id="pc-image-hint">Select the image to open the full-size chart.</span></p>
+      </details>
+        <details class="chart-toggle" id="pc-buttons" hidden>
+          <summary>Buttons</summary>
+          <div class="pc-button-grid">
+            <span id="pc-b0">SW1 · Octave +</span><span id="pc-b1">SW2 · Octave −</span>
+            <small id="pc-oct-reset" hidden>Press SW1 + SW2 together to reset the octave to 0.</small>
+            <span id="pc-b2">SW3 · Semitone +</span><span id="pc-b3">SW4 · Semitone −</span>
+            <small id="pc-semi-reset" hidden>Press SW3 + SW4 together to reset semitones to 0.</small>
+            <div>
+              <span id="pc-b4">SW5</span>
+              <div id="pc-switch3" hidden>
+                <select aria-label="SW5 assignment" id="pc-aux3"></select>
+                <label id="pc-ccfield3" hidden>CC number<input id="pc-cc3" type="number" min="0" max="119" step="1"></label>
+              </div>
+            </div>
+            <div>
+              <span id="pc-b5">SW6</span>
+              <div id="pc-switch4" hidden>
+                <select aria-label="SW6 assignment" id="pc-aux4"></select>
+                <label id="pc-ccfield4" hidden>CC number<input id="pc-cc4" type="number" min="0" max="119" step="1"></label>
+              </div>
+            </div>
+            <div>
+              <span id="pc-b6">SW7</span>
+              <div id="pc-switch1">
+                <select aria-label="SW7 assignment" id="pc-aux1"></select>
+                <label id="pc-ccfield1" hidden>CC number<input id="pc-cc1" type="number" min="0" max="119" step="1"></label>
+              </div>
+            </div>
+            <div>
+              <span id="pc-b7">SW8</span>
+              <div id="pc-switch2">
+                <select aria-label="SW8 assignment" id="pc-aux2"></select>
+                <label id="pc-ccfield2" hidden>CC number<input id="pc-cc2" type="number" min="0" max="119" step="1"></label>
+              </div>
+            </div>
+            <span id="pc-b8">SW9 · Panic / reset / recalibrate</span>
+          </div>
+          <div id="pc-dac-help" hidden>
+            <p class="hint">Hold a volume button to repeat. Press both volume buttons together to mute or restore headphones. Motion assignments take priority. Use SW7 and SW8 for motion to free SW5 and SW6.</p>
+            <button id="pc-dac-defaults" type="button" class="secondary">Use DAC volume defaults</button>
+          </div>
+          <p id="pc-cchelp" hidden>Channel 1 · MIDI CC sends 127 on press and 0 on release. CC2 carries breath. MIDI Panic stops notes and resets controllers. Release the switch and stop blowing or lift all fingers to resume.</p>
+          <button id="pc-buttons-apply" type="button">Apply buttons</button>
+          <button id="pc-buttons-save" type="button" class="secondary">Save as startup</button>
+          <p id="pc-buttons-result" role="status"></p>
+        </details>
+        <details class="chart-toggle" id="pc-wireless" hidden>
+          <summary>Wireless · <span id="pc-radio-now"></span></summary>
+          <p class="hint">USB MIDI always stays on. Save a mode, then power cycle the recorder to switch.</p>
+          <label>Next startup
+            <select id="pc-radio">
+              <option id="pc-radio-all" value="3" hidden disabled>All connections · USB + Bluetooth + Wi-Fi</option>
+              <option value="0">Off · USB MIDI only</option>
+              <option value="1">Bluetooth MIDI</option>
+              <option value="2">Wi-Fi · Pico2w WIFI</option>
+            </select>
+          </label>
+          <button type="button" id="pc-radio-save">Save wireless mode</button>
+          <p id="pc-radio-result" role="status"></p>
+          <p>In Wi-Fi mode join <strong>Pico2w WIFI</strong>, stay connected without internet and open <strong>http://192.168.4.1</strong>.</p>
+          <p class="hint">For Bluetooth, wait for Offline ready before disconnecting from the internet. Choose Connect Bluetooth for a direct connection, or select a system MIDI port using Connect MIDI. Use one connection at a time.</p>
+          <details id="pc-credentials"><summary>Show Wi-Fi password</summary><code id="pc-key"></code></details>
+        </details>
+      <details class="chart-toggle" id="pc-sensors" hidden>
+        <summary>Sensor calibration</summary>
+        <p class="hint">Compare signal / trigger while holding a note. Lower the trim for weak contacts or raise it for false touches. Each trim adjusts the global Touch setting. Triggers stay within 3–40.</p>
+        <p id="pc-sensor-watch"></p>
+        <fieldset id="pc-sensor-fields"><legend>Pad sensitivity</legend>
+          <div class="pad-levels">
+          <div>Pad<span>Signal</span><span>Level / trigger</span><span>Trim</span></div>
+          <label>Thumb L<meter id="pc-sensor-meter0" min="0" max="40" value="0"></meter><output id="pc-sensor-level0">–</output><input id="pc-sensor-trim0" aria-label="Thumb L trim" type="number" required min="-20" max="20"></label>
+          <label>Thumb R<meter id="pc-sensor-meter1" min="0" max="40" value="0"></meter><output id="pc-sensor-level1">–</output><input id="pc-sensor-trim1" aria-label="Thumb R trim" type="number" required min="-20" max="20"></label>
+          <label>1<meter id="pc-sensor-meter2" min="0" max="40" value="0"></meter><output id="pc-sensor-level2">–</output><input id="pc-sensor-trim2" aria-label="1 trim" type="number" required min="-20" max="20"></label>
+          <label>2<meter id="pc-sensor-meter3" min="0" max="40" value="0"></meter><output id="pc-sensor-level3">–</output><input id="pc-sensor-trim3" aria-label="2 trim" type="number" required min="-20" max="20"></label>
+          <label>3<meter id="pc-sensor-meter4" min="0" max="40" value="0"></meter><output id="pc-sensor-level4">–</output><input id="pc-sensor-trim4" aria-label="3 trim" type="number" required min="-20" max="20"></label>
+          <label>4<meter id="pc-sensor-meter5" min="0" max="40" value="0"></meter><output id="pc-sensor-level5">–</output><input id="pc-sensor-trim5" aria-label="4 trim" type="number" required min="-20" max="20"></label>
+          <label>5<meter id="pc-sensor-meter6" min="0" max="40" value="0"></meter><output id="pc-sensor-level6">–</output><input id="pc-sensor-trim6" aria-label="5 trim" type="number" required min="-20" max="20"></label>
+          <label>6L<meter id="pc-sensor-meter7" min="0" max="40" value="0"></meter><output id="pc-sensor-level7">–</output><input id="pc-sensor-trim7" aria-label="6L trim" type="number" required min="-20" max="20"></label>
+          <label>6R<meter id="pc-sensor-meter8" min="0" max="40" value="0"></meter><output id="pc-sensor-level8">–</output><input id="pc-sensor-trim8" aria-label="6R trim" type="number" required min="-20" max="20"></label>
+          <label>7L<meter id="pc-sensor-meter9" min="0" max="40" value="0"></meter><output id="pc-sensor-level9">–</output><input id="pc-sensor-trim9" aria-label="7L trim" type="number" required min="-20" max="20"></label>
+          <label>7R<meter id="pc-sensor-meter10" min="0" max="40" value="0"></meter><output id="pc-sensor-level10">–</output><input id="pc-sensor-trim10" aria-label="7R trim" type="number" required min="-20" max="20"></label>
+          <label>Bell<meter id="pc-sensor-meter11" min="0" max="40" value="0"></meter><output id="pc-sensor-level11">–</output><input id="pc-sensor-trim11" aria-label="Bell trim" type="number" required min="-20" max="20"></label>
+          </div>
+          <label><input id="pc-sensor-auto" type="checkbox"> Automatic noise correction at calibration</label>
+          <button type="button" class="secondary" id="pc-sensor-calibrate">Recalibrate pads</button>
+          <p class="hint">Leave every pad clear for two seconds. Recalibration measures rest levels and preserves trims.</p>
+          <div class="joy-grid">
+            <label>Thumb release delay (ms)<input type="number" required min="0" max="50" id="pc-sensor-release"></label>
+            <label>Thumb hysteresis (counts)<input type="number" required min="1" max="10" id="pc-sensor-gap"></label>
+          </div>
+          <p class="hint">Delay sets the minimum time before a thumb lift registers. Hysteresis sets how far below the trigger the signal must fall.</p>
+          <label><input type="checkbox" id="pc-sensor-enable"> Enable flattement</label>
+          <div class="joy-grid">
+            <label>Open pad<select id="pc-sensor-pad"><option value="2">1</option><option value="3">2</option><option value="4">3</option><option value="5">4</option><option value="6">5</option><option value="7">6L</option><option value="8">6R</option><option value="9">7L</option><option value="10">7R</option></select></label>
+            <label>Depth (cents)<input type="number" required min="1" max="100" id="pc-sensor-depth"></label>
+          </div>
+          <p class="hint">Approach the open pad to lower pitch. Depth assumes a ±2 semitone MIDI bend range. Stop playing before applying or saving.</p>
+          <button type="button" id="pc-sensor-apply">Apply</button>
+          <button type="button" class="secondary" id="pc-sensor-save">Save as default</button>
+          <button type="button" class="secondary" id="pc-sensor-restore">Restore sensor defaults</button>
+        </fieldset>
+        <p role="status" id="pc-sensor-status"></p>
+      </details>
+      <details class="chart-toggle" id="pc-joy" hidden>
+        <summary>Thumb joystick</summary>
+        <p class="hint">GP27 and GP28 replace the two audio pots. Leave all nine switches connected. Release the stick before calibrating.</p>
+        <div class="joy-watch">
+          <div class="joy-pad" aria-hidden="true"><i id="pc-joy-dot"></i></div>
+          <div><label><input type="checkbox" id="pc-joy-enable"> Enable joystick</label>
+            <output id="pc-joy-readout"></output>
+            <button type="button" id="pc-joy-centre">Calibrate centre</button>
+          </div>
+        </div>
+        <fieldset id="pc-joy-fields">
+          <legend>Direction assignments</legend>
+          <div class="joy-grid">
+            <div><label>Left<select id="pc-joy-a0"></select></label><label id="pc-joy-cfield0" hidden>MIDI CC<input type="number" min="0" max="119" id="pc-joy-c0"></label></div>
+            <div><label>Right<select id="pc-joy-a1"></select></label><label id="pc-joy-cfield1" hidden>MIDI CC<input type="number" min="0" max="119" id="pc-joy-c1"></label></div>
+            <div><label>Up<select id="pc-joy-a2"></select></label><label id="pc-joy-cfield2" hidden>MIDI CC<input type="number" min="0" max="119" id="pc-joy-c2"></label></div>
+            <div><label>Down<select id="pc-joy-a3"></select></label><label id="pc-joy-cfield3" hidden>MIDI CC<input type="number" min="0" max="119" id="pc-joy-c3"></label></div>
+            <label>Centre dead zone (%)<input id="pc-joy-dead" type="number" min="0" max="30"></label>
+            <label>Bend range<select id="pc-joy-span"></select></label>
+            <label>Horizontal sensitivity (%)<input id="pc-joy-x" type="number" min="0" max="100"></label>
+            <label>Vertical sensitivity (%)<input id="pc-joy-y" type="number" min="0" max="100"></label>
+            <label>Response<select id="pc-joy-curve"></select></label>
+            <label>Smoothing<select id="pc-joy-filter"></select></label>
+          </div>
+          <label><input type="checkbox" id="pc-joy-fx"> Invert horizontal</label>
+          <label><input type="checkbox" id="pc-joy-fy"> Invert vertical</label>
+          <label><input type="checkbox" id="pc-joy-lock"> Dominant axis only</label>
+        </fieldset>
+        <p class="hint">Match your external synth’s bend range. Modulation adds vibrato. Volume and expression fade from full at centre. CC2 is reserved for breath. Re-centre after applying.</p>
+        <button type="button" id="pc-joy-apply">Apply joystick</button>
+        <button type="button" class="secondary" id="pc-joy-save">Save joystick as default</button>
+        <p id="pc-joy-status" role="status"></p>
+      </details>
+      <details class="chart-toggle" id="pc-motion" hidden>
+        <summary>Motion control · <span id="pc-motion-model">IMU</span></summary>
+        <div id="pc-motion-diagnostic" hidden>
+          <p id="pc-motion-report" role="status"></p>
+          <button type="button" id="pc-motion-scan">Scan again</button>
+        </div>
+        <div class="joy-watch" id="pc-motion-watch"><div class="joy-pad" aria-hidden="true"><i id="pc-motion-dot"></i></div>
+          <output id="pc-motion-read"></output></div>
+        <fieldset id="pc-motion-fields"><legend>Playing position</legend>
+          <label><input type="checkbox" id="pc-motion-enable"> Enable motion control</label>
+          <div id="pc-motion-bno" hidden>
+            <label>Turn sensing<select id="pc-motion-mode">
+              <option value="0">Six-axis · turn speed</option>
+              <option value="1">Nine-axis · compass heading</option>
+            </select></label>
+            <button type="button" id="pc-motion-change">Set sensor mode</button>
+            <p class="hint">Changing mode stops motion and clears the reference. Calibrate again before enabling. For compass mode, slowly turn the recorder through different orientations away from magnets until ready.</p>
+            <output id="pc-motion-quality"></output>
+          </div>
+          <button type="button" id="pc-motion-calibrate">Calibrate position</button>
+          <p class="hint">Stop playing and hold still at your normal angle. Motion sets the shared bend range when enabled.</p>
+          <div class="joy-grid">
+            <div><label>Pitch · raise the bell<select id="pc-motion-pitch"></select></label><label><input type="checkbox" id="pc-motion-ip"> Invert pitch</label></div>
+            <div><label>Roll · rotate the body<select id="pc-motion-roll"></select></label><label><input type="checkbox" id="pc-motion-ir"> Invert roll</label></div>
+            <div><label>Turn · move sideways<select id="pc-motion-turn"></select></label><label><input type="checkbox" id="pc-motion-it"> Invert turn</label></div>
+            <label>Sensitivity (%)<input type="number" min="1" max="100" id="pc-motion-sensitivity"></label>
+            <label>Dead zone (°)<input type="number" min="0" max="30" id="pc-motion-dead"></label>
+            <label>Smoothing<select id="pc-motion-smooth"></select></label><label>Bend range<select id="pc-motion-range"></select></label>
+          </div>
+          <p class="hint">Bend follows direction. Expression and volume rise or fall. Vibrato and custom CC use movement in either direction. CC2 stays on breath.</p>
+          <label><input type="checkbox" id="pc-motion-gestures"> Enable flicks and shakes</label>
+          <div class="joy-grid">
+            <label>Flick up<select id="pc-motion-up"></select></label><label>Flick down<select id="pc-motion-down"></select></label><label>Shake<select id="pc-motion-shake"></select></label>
+            <label>Flick threshold (°/s)<input type="number" min="40" max="125" id="pc-motion-threshold"></label>
+            <label>Pause / resume motion<select id="pc-motion-toggle"></select></label><label>Recalibrate position<select id="pc-motion-centre"></select></label>
+          </div>
+          <p class="hint">Assigned switches override their usual actions while motion is enabled. Flicks can change transposition. SW9 resets it.</p>
+          <button type="button" id="pc-motion-apply">Apply motion</button>
+          <button type="button" class="secondary" id="pc-motion-save">Save motion as default</button>
+        </fieldset>
+        <p role="status" id="pc-motion-status"></p>
+      </details>
+      <details class="chart-toggle" id="pc-settings"><summary>Settings</summary>
+        <div id="pc-engine"></div>
+        <div id="pc-latency"><h3>Latency</h3>
+          <div class="timing-fields">
+          <label id="pc-samples-field" hidden>Note delay · 44.1 kHz
+            <select id="pc-samples">
+              <option value="0">32 samples · 0.726 ms</option>
+              <option value="1">48 samples · 1.088 ms</option>
+              <option value="2">64 samples · 1.451 ms</option>
+              <option value="3">128 samples · 2.902 ms</option>
+              <option value="4">256 samples · 5.805 ms</option>
+            </select>
+          </label>
+          <label id="pc-ms-field">Fingering delay (ms)<input id="pc-delay" type="number" min="0" max="30"></label>
+          <label>Transition hold (ms)<input id="pc-hold" type="number" min="4" max="120"></label>
+          </div>
+          <p class="hint"><strong>Note delay</strong> sets how long a new fingering must stay steady. Lower it for faster response or raise it to reduce false notes.</p>
+          <p class="hint"><strong>Transition hold</strong> keeps the last note sounding through a brief gap between fingerings. A valid new note can play before the hold ends.</p>
+          <p class="hint">Choosing a delay preset also sets a suggested hold. You can adjust it afterwards.</p>
+        </div>
+        <div class="pc-grid">
+          <label>Touch threshold (counts)<input id="pc-touch" type="number" min="3" max="40"></label>
+
+          <label>Breath onset (ADC)<input id="pc-low" type="number" min="1" max="4094"></label>
+          <label>Full breath (ADC)<input id="pc-high" type="number" min="2" max="4095"></label>
+
+        </div>
+        <button id="pc-apply">Apply</button><button class="secondary" id="pc-save">Save as startup</button>
+        <p id="pc-result" role="status">Apply until restart or save all settings to the recorder.</p></details>
+    </div>
+    <div class="playing-layout" id="chanter-layout">
+    <div class="left-column">
+    <section class="live-panel" aria-labelledby="live-title">
+      <details class="chart-toggle" open><summary id="live-title"><span data-i18n>Playing now</span></summary><div class="live-header">
+        <div>
+          <div class="live-pitch">
+            <output id="live-note" translate="no" aria-live="off">—</output>
+            <svg id="live-staff" viewBox="0 0 140 104" aria-hidden="true" focusable="false">
+              <path class="staff-lines" d="M35 32h94 M35 42h94 M35 52h94 M35 62h94 M35 72h94"/>
+              <text class="staff-clef" x="4" y="77">𝄞</text>
+              <g id="staff-note" visibility="hidden">
+                <path id="staff-ledgers" class="staff-lines"/>
+                <text id="staff-accidental" class="staff-accidental" x="68"></text>
+                <ellipse id="staff-notehead" cx="98" rx="7" ry="4.5"/>
+                <path id="staff-stem" class="staff-lines"/>
+              </g>
+            </svg>
+          </div>
+        </div>
+      <dl id="tonic-readouts" hidden>
+        <div><dt><span data-i18n>Chanter tuning</span></dt><dd id="tonic-current" translate="no">—</dd></div>
+        <div><dt><span data-i18n>Drone note</span></dt><dd id="drone-current" translate="no">—</dd></div>
+      </dl>
+      </div>
+      <p id="speaker-status" class="hint" role="status"></p>
+      </details><div id="sound-section" aria-labelledby="sound-title" hidden>
+        <details class="chart-toggle" open><summary id="sound-title"><span data-i18n>Audio</span></summary>
+        <p class="hint"><span data-i18n>Sample set in use:</span> <strong id="sound-current">—</strong></p>
+        <div class="audio-options">
+          <div id="sample-controls" hidden>
+            <label for="sound-choice"><span data-i18n>Sample set</span></label>
+            <div class="sample-row">
+              <select id="sound-choice"></select>
+              <button type="button" id="apply-sound"><span data-i18n>Apply sample set</span></button>
+            </div>
+          </div>
+          <div id="tonic-controls" hidden>
+            <div class="lc-tonic">
+              <label for="tonic-choice"><span data-i18n>Six-finger tonic</span></label>
+              <select id="tonic-choice" translate="no"></select>
+              <button type="button" id="apply-tonic">Apply tonic</button>
+            </div>
+          </div>
+            <div id="lc-drones">
+              <div class="lc-drone" id="chanter-level">
+                <div id="drone-controls" hidden>
+                <label for="drone-choice">Bass drone</label>
+                <select id="drone-choice" translate="no"></select>
+                <button type="button" id="apply-drone" aria-label="Apply bass drone">Apply</button>
+                </div>
+                <div class="lc-fader">
+                  <label id="drone-level-label" for="drone-level">Drone level</label>
+                  <input id="drone-level" type="range" min="0" max="100" value="35" aria-label="Bass drone level">
+                  <output id="drone-level-value" for="drone-level">35%</output>
+                  <button class="secondary" type="button" id="lc-mute1" aria-label="Mute bass drone">Mute</button>
+                </div>
+              </div>
+              <div class="lc-drone">
+                <label for="lc-note2">Drone 2</label>
+                <select id="lc-note2" translate="no"></select>
+                <button type="button" id="lc-apply2" aria-label="Apply drone 2" disabled>Apply</button>
+                <div class="lc-fader">
+                  <label for="lc-level2">Level</label>
+                  <input id="lc-level2" type="range" min="0" max="100" value="0" aria-label="Drone 2 level">
+                  <output id="lc-value2" for="lc-level2">0%</output>
+                  <button class="secondary" type="button" id="lc-mute2" disabled>Muted</button>
+                </div>
+              </div>
+              <div class="lc-drone">
+                <label for="lc-note3">Drone 3</label>
+                <select id="lc-note3" translate="no"></select>
+                <button type="button" id="lc-apply3" aria-label="Apply drone 3" disabled>Apply</button>
+                <div class="lc-fader">
+                  <label for="lc-level3">Level</label>
+                  <input id="lc-level3" type="range" min="0" max="100" value="0" aria-label="Drone 3 level">
+                  <output id="lc-value3" for="lc-level3">0%</output>
+                  <button class="secondary" type="button" id="lc-mute3" disabled>Muted</button>
+                </div>
+              </div>
+            </div>
+            <p class="hint" id="drone-level-help">Apply each note, then adjust its level. Drones 2 and 3 play on this Mac only. Choose No note and Apply to clear a drone.</p>
+            <p id="drone-unavailable" class="hint" hidden><span data-i18n>Independent drone tuning requires updated firmware.</span></p>
+            <div class="actions" id="lc-reset"><button type="button" id="reset-tonic" class="secondary" aria-describedby="reset-tuning-help"><span data-i18n>Reset tuning</span></button></div>
+            <p id="reset-tuning-help" class="hint"><span data-i18n>Restores the default tonic and bass drone and clears drones 2 and 3.</span></p>
+            <p class="hint"><span data-i18n>Local audio only. USB MIDI pitches stay the same.</span></p>
+        </div>
+        <p id="tonic-unavailable" class="hint" hidden><span data-i18n>Chanter tonic requires the current firmware for this board.</span></p>
+      </details></div>
+    </section>
+    </div>
+    <div class="right-column" id="chanter-right">
+    <section class="settings-panel" aria-labelledby="fingering-title">
+      <details class="chart-toggle" open><summary id="fingering-title"><span data-i18n>Fingering</span></summary>
+      <div class="layout-sensor-row">
+      <div>
+      <label for="layout-choice"><span data-i18n>Chanter layout</span></label>
+      <div class="layout-controls">
+      <select id="layout-choice" disabled>
+        <option value="">—</option>
+        <option value="0" data-i18n>7-hole chanter</option>
+        <option value="1" data-i18n>4-hole chanter</option>
+      </select>
+      </div>
+      </div>
+      <div id="touch-details">
+        <h3 id="touch-title"><span data-i18n>Toneholes/ Sensors</span></h3>
+        <p class="hint" id="touch-status"><span data-i18n>Connect your chanter first.</span></p>
+        <ul id="touch-markers" aria-labelledby="touch-title" hidden></ul>
+      </div>
+        <div class="actions layout-actions">
+          <button type="button" id="save-layout" disabled><span data-i18n>Save layout</span></button>
+          <p id="layout-status" class="hint" role="status"><span data-i18n>Connect your chanter first.</span></p>
+        </div>
+      </div>
+      <label for="preset"><span data-i18n>Choose a fingering</span></label>
+      <select id="preset" disabled><option value="" data-i18n>Connect your chanter first</option></select>
+      <dl class="fingering-readouts">
+        <div><dt><span data-i18n>Active fingering</span></dt><dd id="current">—</dd></div>
+        <div><dt><span data-i18n>Startup preset</span></dt><dd id="startup">—</dd></div>
+      </dl>
+      <div class="actions">
+        <button type="button" id="apply" disabled><span data-i18n>Apply</span></button>
+        <button type="button" id="save" class="secondary" disabled><span data-i18n>Save as startup preset</span></button>
+      </div>
+      <p class="hint"><span data-i18n>Apply changes the playing preset immediately. Save remembers the applied preset after power-off.</span></p>
+      </details>
+      <div id="breath-controls" hidden>
+        <label for="breath-choice"><span data-i18n>Activation</span></label>
+        <select id="breath-choice">
+          <option value="0" data-i18n>Touch</option>
+          <option value="1" data-i18n>Breath</option>
+        </select>
+        <button type="button" id="apply-breath"><span data-i18n>Apply activation</span></button>
+        <button type="button" id="save-breath" class="secondary" hidden><span data-i18n>Save activation</span></button>
+        <p class="hint" id="breath-save-hint" hidden><span data-i18n>Apply changes the activation now; Save remembers it after restart. Leave the breath sensor at rest when entering Breath, including startup.</span></p>
+        <p class="hint" id="breath-legacy-hint"><span data-i18n>Release the breath sensor when switching to breath mode. Touch mode returns after restart.</span></p>
+      </div>
+      <details class="chart-toggle" id="op-pads" hidden>
+        <summary>Sensor calibration</summary>
+        <p id="op-pad-live"></p>
+        <small>The active fingering determines which pads appear. An unwired pad may still appear. Compare each reading with your finger off and on.</small>
+        <fieldset id="op-pad-fields" disabled>
+          <legend>Pad sensitivity</legend>
+          <div class="op-pad-grid"><b>Pad</b><b>Signal</b><b>Touch</b><b>Release</b></div>
+          <div class="op-pad-grid" id="op-pad-grid"></div>
+          <p>Higher touch values reduce sensitivity. Set release below touch for a steadier hold. Try 5 / 3 applies the recorder starting values to the pads shown.</p>
+          <button type="button" id="op-pad-trial" class="secondary">Try 5 / 3</button>
+          <button type="button" id="op-pad-apply">Apply</button>
+          <button type="button" id="op-pad-save" class="secondary">Save as default</button>
+          <p>Leave all pads clear while recalibrating. Restore resets all pads to 1 / 1. Only Save as default keeps changes after power off.</p>
+          <button type="button" id="op-pad-reset" class="secondary">Recalibrate</button>
+          <button type="button" id="op-pad-defaults" class="secondary">Restore sensor defaults</button>
+        </fieldset>
+        <p id="op-pad-status" role="status"></p>
+      </details>
+      <details class="chart-toggle" id="op-function" hidden>
+        <summary>Function button</summary>
+        <p class="hint" id="fn-help"></p>
+        <div id="fn-activity" role="group" aria-label="Live switch activity" hidden>
+          <span id="fn-live-0">SW1</span><span id="fn-live-1">SW2</span><span id="fn-live-2">SW3</span>
+        </div>
+        <p class="hint" id="fn-dac" hidden></p>
+        <label id="fn-choose" hidden>Switch
+          <select id="fn-select">
+            <option value="0">SW1 · ELE9</option>
+            <option value="1">SW2 · ELE10</option>
+            <option value="2">SW3 · ELE11</option>
+          </select>
+        </label>
+          <div class="op-breath-fields">
+            <label>Single press<select id="fn-action-0"></select></label>
+            <label id="fn-label-0" hidden>MIDI CC<input type="number" min="0" max="119" step="1" id="fn-cc-0"></label>
+          </div>
+          <div class="op-breath-fields">
+            <label>Double press<select id="fn-action-1"></select></label>
+            <label id="fn-label-1" hidden>MIDI CC<input type="number" min="0" max="119" step="1" id="fn-cc-1"></label>
+          </div>
+          <div class="op-breath-fields">
+            <label>Hold for 2 seconds<select id="fn-action-2"></select></label>
+            <label id="fn-label-2" hidden>MIDI CC<input type="number" min="0" max="119" step="1" id="fn-cc-2"></label>
+          </div>
+        <p class="hint">CC sends a short pulse. CC2 is reserved for breath. Stop blowing before recalibration or switching to Breath.</p>
+        <div class="actions">
+          <button type="button" id="fn-apply">Apply</button>
+          <button type="button" id="fn-save" class="secondary">Save as default</button>
+        </div>
+        <p class="hint" id="fn-status" role="status"></p>
+        <p class="hint" id="fn-state"></p>
+      </details>
+      <details class="chart-toggle" id="op-settings"><summary>Settings</summary>
+        <div id="op-engine">
+      <div id="engine-controls" hidden>
+        <label for="playback-engine">Audio engine</label>
+        <select id="playback-engine">
+          <option value="standard" selected>Standard</option>
+          <option value="enhanced">Enhanced</option>
+        </select>
+        <label for="sample-rate">Sample rate</label>
+        <select id="sample-rate" aria-describedby="active-rate">
+          <option value="0" selected>Auto</option>
+          <option value="44100">44.1 kHz</option>
+          <option value="48000">48 kHz</option>
+          <option value="android">Android · 48 kHz (recorder −6 dB)</option>
+          <option value="96000">96 kHz</option>
+        </select>
+        <small id="active-rate" role="status"></small>
+        <small id="engine-message" role="status"></small>
+        <label for="stop-delay" data-i18n>Note stop delay</label>
+        <div class="stop-delay-row">
+          <input id="stop-delay" type="range" min="0" max="50" step="1" value="12" aria-describedby="stop-delay-help">
+          <output id="stop-delay-value" for="stop-delay">12 ms</output>
+        </div>
+        <small id="stop-delay-help" data-i18n>Bridges short gaps between notes in browser audio. New notes start immediately. Set to 0 ms to turn off.</small>
+      </div>
+        </div>
+        <div id="op-latency" hidden><h3>Latency</h3>
+          <div class="timing-fields">
+          <label id="op-samples-field">Note delay · 44.1 kHz
+            <select id="op-samples">
+              <option value="0">32 samples · 0.726 ms</option>
+              <option value="1">48 samples · 1.088 ms</option>
+              <option value="2">64 samples · 1.451 ms</option>
+              <option value="3">128 samples · 2.902 ms</option>
+              <option value="4">256 samples · 5.805 ms</option>
+            </select>
+          </label>
+          <label>Transition hold (ms)<input id="op-hold" type="number" required min="4" max="120"></label>
+          </div>
+          <p class="hint"><strong>Note delay</strong> sets how long a new fingering must stay steady. Lower it for faster response or raise it to reduce false notes.</p>
+          <p class="hint"><strong>Transition hold</strong> keeps the last note sounding through a brief gap between fingerings. A valid new note can play before the hold ends.</p>
+          <p class="hint">Choosing a delay preset also sets a suggested hold. You can adjust it afterwards. Changes last until restart.</p>
+        </div>
+        <div id="op-range" hidden>
+          <h3>Breath sensitivity</h3>
+          <p><strong id="op-sensor"></strong> · <output id="op-pressure"></output></p>
+          <div class="op-breath-fields">
+            <label><span data-i18n>Breath onset (mV)</span><input id="op-low" required type="number" min="5" max="2499" step="1"></label>
+            <label><span data-i18n>Full breath (mV)</span><input id="op-high" required type="number" min="6" max="2500" step="1"></label>
+          </div>
+          <p class="hint" data-i18n>Values are above resting pressure. Lower onset for a lighter attack. Lower full breath to reach maximum volume sooner.</p>
+          <div class="actions">
+            <button type="button" id="op-range-apply" data-i18n>Apply breath</button>
+            <button type="button" id="op-range-save" class="secondary" data-i18n>Save breath as default</button>
+            <button type="button" id="op-range-reset" class="secondary" data-i18n>Load sensor defaults</button>
+          </div>
+          <p class="hint" data-i18n>Save breath as default applies and stores both values. Save activation separately.</p>
+        </div>
+      </details>
+    </section>
+    <section id="chart-section" aria-labelledby="chart-title">
+      <details class="chart-toggle" open><summary id="chart-title"><span data-i18n>Fingering chart</span></summary>
+    <div id="live-chart" aria-labelledby="live-preset" hidden>
+      <strong>Live fingering · <span id="live-preset"></span></strong>
+      <div id="live-sounding" class="pitch-strip" translate="no"></div>
+        <output id="live-match"></output>
+      <p class="hint">All matching fingerings are highlighted, even without sound. Select the chart for full size.</p>
+    </div>
+      <p id="chart-status" class="hint"><span data-i18n>Connect your chanter first.</span></p>
+      <p id="chart-help" class="hint" hidden><span data-i18n>Open the chart at full size to see more detail.</span></p>
+      <div id="chart-scroll" class="chart-preview" hidden>
+      <a id="chart-link" target="_blank" rel="noopener" hidden>
+        <img id="chart-image" alt="">
+        <span id="live-grid" aria-hidden="true"></span>
+      </a>
+      </div>
+    </details></section>
+    </div>
+    </div>
+    <footer>
+      <p><span data-i18n>Original OpenPipe developer: Xulio Coira. OpenPipe 2026 continued by David Jacobs.</span></p>
+      <p>PicoRecorder builds on <a href="https://www.koopinstruments.com/instrument-projects/teensycorder">Teensycorder</a> by Michael Koopman of KOOP Instruments. Original sketch and Baroque fingerings © 2020 Michael Koopman · <a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL v3 or later</a>.</p>
+      <p>1740 Traverso recordings by Itai Weissman of <a href="https://www.dgtalrevival.com/">Dgtal Revival</a>, used with permission.</p>
+      <a href="https://github.com/Gubbledenut/PicoRecorder_2026"><span data-i18n>Firmware and wiring on GitHub</span></a>
+    </footer>
+  </main>
+</body>
+</html>

@@ -2,7 +2,7 @@
 
 MIDI Baroque recorder firmware for Raspberry Pi Pico 2 W, Seeed Studio XIAO and Waveshare ESP32-S3-Zero. All four builds use the MPR121 touch controller.
 
-[Open Configurator](https://gubbledenut.github.io/openpipe-chanter-2026/) · [Connection and audio guide](https://github.com/Gubbledenut/openpipe-chanter-2026/blob/main/docs/README.md) · [Recorder changelog](CHANGELOG.md)
+[PicoRecorder Configurator](https://gubbledenut.github.io/PicoRecorder_2026/) · [Recorder app guide](docs/README.md) · [Shared OpenPipe Configurator](https://gubbledenut.github.io/openpipe-chanter-2026/) · [Connection and audio guide](https://github.com/Gubbledenut/openpipe-chanter-2026/blob/main/docs/README.md) · [Recorder changelog](CHANGELOG.md)
 
 ## Boards and wiring
 
@@ -17,11 +17,13 @@ Keep each sketch and its companion files together. Open Wiring.h in the Arduino 
 
 The ESP32-S3-Zero runs USB and BLE MIDI together. It supports optional TLV320DAC3100 headphone audio. Wi-Fi is off. Follow its board guide for the USB settings and first upload.
 
-## Configurator
+## PicoRecorder Configurator
+
+The recorder-only app opens with **1740 Traverso**. It also imports personal sample banks for browser playback. See the [app guide](docs/README.md) for offline use and hosting. Configurator 26.x references below refer to the shared OpenPipe app. PicoRecorder Configurator starts at 1.0.0.
 
 1. Connect the recorder by USB data cable. Open Configurator, choose **Connect MIDI**, allow MIDI and SysEx access and select your recorder.
 2. Choose **Touch** or **Breath** and apply the change. In Breath mode, blow while covering a fingering. In Touch mode, use the pads alone.
-3. Turn on the speaker to hear Bressan Alto. Check **Playing** and expand **Fingering Chart** to see which pads are active.
+3. Turn on the speaker to hear 1740 Traverso. Check **Playing** and expand **Fingering Chart** to see which pads are active.
 4. Try the controls below. The recorder sends MIDI on channel 1.
 
 **Apply all changes** appears when recorder edits are pending. It sends them together for the current session. Use **Save as startup** to keep them after power-off.
