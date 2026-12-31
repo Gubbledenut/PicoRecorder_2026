@@ -1,5 +1,5 @@
 /*
- * Pico2w_Recorder v16.6 - USB MIDI + Wi-Fi and BLE + optional TLV320DAC3100 (v14 base - Breath input protection, button monitor, OpenPipe configuration, Fast scan, Baroque fingerings with bell override and transition filtering)
+ * Pico2w_Recorder v16.7 - USB MIDI + Wi-Fi and BLE + optional TLV320DAC3100 (v14 base - Breath input protection, button monitor, OpenPipe configuration, Fast scan, Baroque fingerings with bell override and transition filtering)
  * Raspberry Pi Pico W / Pico 2 W Port of KOOP Instruments Teensycorder
  *
  * Original Teensycorder © 2020 Michael Koopman, KOOP Instruments
@@ -802,7 +802,7 @@ struct RecorderCallbacks : MIDI_Callbacks {
     }
     // GET 7 returns only the firmware version. PC9 settings stay unchanged.
     if (cmd==1 && msg.length==10 && d[8]==7) {
-      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,16,6,0xf7};
+      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,16,7,0xf7};
       if (&port==&midi_usb) midi_usb.sendSysEx(info);
       else if (midi_ble) midi_ble->sendSysEx(info);
       return;
@@ -917,9 +917,16 @@ int lookupNote(uint16_t touchedMask) {
   if (profile == 2) {
     if (touchedMask & F6_BOTH) touchedMask |= F6_BOTH;
     if (touchedMask & F7_BOTH) touchedMask |= F7_BOTH;
+    // Match the actual bell first. Fall back to the open note only if unassigned.
     for (const auto &entry : singleTable)
       if ((touchedMask & ~entry.either) == entry.closed)
         return baseNote + transpose + entry.semitone;
+    if (touchedMask & BELL) {
+      touchedMask &= ~BELL;
+      for (const auto &entry : singleTable)
+        if ((touchedMask & ~entry.either) == entry.closed)
+          return baseNote + transpose + entry.semitone;
+    }
     return -1;
   }
   // Ignore resting little-finger contacts except on pitch-sensitive families.
@@ -1197,7 +1204,7 @@ void scanRecorder() {
   if (Serial && int32_t(millis()-nextReport)>=0 && Serial.availableForWrite()>=60) {
     nextReport=millis()+(reportDevices?1900:100);
     reportDevices=!reportDevices;
-    if (reportDevices) Serial.printf("v16.6 MPR121 0x5A %s errors=%lu\n",touchStatus,(unsigned long)padReadErrors);
+    if (reportDevices) Serial.printf("v16.7 MPR121 0x5A %s errors=%lu\n",touchStatus,(unsigned long)padReadErrors);
     else
       Serial.printf("DAC %s | Motion %s 0x%02X\n",recorderAudioStatus(),
         !Motion::found?"absent/init failed":Motion::bno?"BNO055":Motion::icm?"ICM20689":"MPU6050",

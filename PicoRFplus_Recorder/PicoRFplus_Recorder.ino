@@ -1,5 +1,5 @@
 /*
- * PicoRFplus_Recorder v16.3 | Seeed XIAO nRF52840 Plus | USB MIDI + BLE MIDI
+ * PicoRFplus_Recorder v16.7 | Seeed XIAO nRF52840 Plus | USB MIDI + BLE MIDI
  * Adapted from Picocorder v11. OpenPipe PC9 settings, PC10 monitor and PC11 play mode.
  * Original Teensycorder © 2020 Michael Koopman, KOOP Instruments
  * https://www.koopinstruments.com/instrument-projects/teensycorder
@@ -101,7 +101,7 @@ int readIndex = 0;
 long breathTotal = 0;
 
 // Set separateReset to false for legacy 3x3 wiring. See Wiring.h.
-constexpr char firmwareVersion[] = "XIAO nRF52840 Plus recorder v16.3";
+constexpr char firmwareVersion[] = "XIAO nRF52840 Plus recorder v16.7";
 constexpr bool separateReset = true;
 // Row-major switch IDs also define the bit order in the OpenPipe monitor.
 enum ButtonId {
@@ -644,7 +644,7 @@ void processFrame(const uint8_t *d, size_t length, bool ble) {
 #endif
     // GET 7 returns only the firmware version. PC9 settings stay unchanged.
     if (cmd==1 && length==10 && d[8]==7) {
-      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,16,3,0xf7};
+      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,16,7,0xf7};
       replyFrame(ble,info,sizeof(info));
       return;
     }
@@ -784,9 +784,16 @@ int lookupNote(uint16_t touchedMask) {
   if (profile == 2) {
     if (touchedMask & F6_BOTH) touchedMask |= F6_BOTH;
     if (touchedMask & F7_BOTH) touchedMask |= F7_BOTH;
+    // Match the actual bell first. Fall back to the open note only if unassigned.
     for (const auto &entry : singleTable)
       if ((touchedMask & ~entry.either) == entry.closed)
         return baseNote + transpose + entry.semitone;
+    if (touchedMask & BELL) {
+      touchedMask &= ~BELL;
+      for (const auto &entry : singleTable)
+        if ((touchedMask & ~entry.either) == entry.closed)
+          return baseNote + transpose + entry.semitone;
+    }
     return -1;
   }
   // Ignore resting little-finger contacts except on pitch-sensitive families.
