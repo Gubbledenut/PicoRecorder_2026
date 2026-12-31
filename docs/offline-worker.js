@@ -1,6 +1,6 @@
 const root=self.registration.scope;
 const prefix="picorecorder:"+root+":";
-const version=prefix+"1.1.0";
+const version=prefix+"1.15.5";
 const assets=[
   "app.webmanifest",
   "ble-offline.js",

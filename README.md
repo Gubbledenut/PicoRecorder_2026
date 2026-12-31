@@ -19,7 +19,7 @@ The ESP32-S3-Zero runs USB and BLE MIDI together. It supports optional TLV320DAC
 
 ## PicoRecorder Configurator
 
-The recorder-only app opens with **1740 Traverso**. It also imports personal sample banks for browser playback. See the [app guide](docs/README.md) for offline use and hosting. Configurator 26.x references below refer to the shared OpenPipe app. PicoRecorder Configurator starts at 1.0.0.
+The recorder-only app opens with **1740 Traverso**. It also imports personal sample banks for browser playback. See the [app guide](docs/README.md) for offline use and hosting. Configurator 26.x references below refer to the shared OpenPipe app. PicoRecorder Configurator 1.15.5 shares its version number with Local Configurator 1.15.5-L.
 
 1. Connect the recorder by USB data cable. Open Configurator, choose **Connect MIDI**, allow MIDI and SysEx access and select your recorder.
 2. Choose **Touch** or **Breath** and apply the change. In Breath mode, blow while covering a fingering. In Touch mode, use the pads alone.

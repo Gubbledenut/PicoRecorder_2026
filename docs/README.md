@@ -1,4 +1,4 @@
-# PicoRecorder Configurator 1.1.0
+# PicoRecorder Configurator 1.15.5
 
 A recorder-only web app with built-in **1740 Traverso**, local sample import and offline playback. It runs separately from the Mac Local Configurator and the shared OpenPipe Configurator.
 
