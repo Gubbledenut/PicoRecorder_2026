@@ -1,4 +1,4 @@
-// Mobile-only library. No server paths, microphone access or uploads.
+// Read-only links, session selections and imported copies. No server paths, microphone access or uploads.
 const MobileBanks=(()=>{
  const db=new Promise((ok,fail)=>{
   const r=indexedDB.open('picorecorder-configurator-banks',1);
@@ -47,10 +47,36 @@ const MobileBanks=(()=>{
  }
  const base=s=>s.split('/').pop(),stem=s=>base(s).replace(/\.[^.]+$/,'');
  const norm=s=>s.split('/').reduce((p,v)=>{if(v==='..')p.pop();else if(v&&v!=='.')p.push(v);return p},[]).join('/').toLowerCase();
- async function add(files){
-  let entries=Array.from(files,f=>[f.webkitRelativePath||f.name,f]);
+ const sessions=new Map(), temporary=new Map();
+ async function walk(dir,prefix,entries){
+  for await(const h of dir.values()){
+   if(h.name.startsWith('.'))continue;
+   const path=prefix+'/'+h.name;
+   if(h.kind==='directory')await walk(h,path,entries);
+   else if(/\.(sfz|wav|flac|aiff?|mp3|m4a)$/i.test(path))
+    entries.push([path,/\.sfz$/i.test(path)?await h.getFile():h]);
+  }
+ }
+ async function link(previous){
+  // Permission prompts must start during a user gesture.
+  const dir=previous?.dir || await window.showDirectoryPicker({mode:'read'});
+  if(previous && await dir.requestPermission({mode:'read'})!=='granted')
+   throw Error('Allow read access to reconnect, or link the folder again.');
+  if(!previous){
+   for(const record of await read('banks')){
+    if(record.dir && await dir.isSameEntry(record.dir)){previous=record;break}
+   }
+  }
+  const entries=[];
+  await walk(dir,dir.name,entries);
+  entries.sort(([a],[b])=>a.localeCompare(b));
+  return add(null,{entries,dir,previous});
+ }
+ async function add(files,{entries,dir,previous,session=false}={}){
+  entries??=Array.from(files,f=>[f.webkitRelativePath||f.name,f]);
+  if(!entries.length)throw Error('No recordings found in this folder.');
   let name=entries[0][0].split('/')[0].replace(/\.pbank$/i,'');
-  if(entries.length===1 && /\.pbank$/i.test(files[0].name)){
+  if(!dir && entries.length===1 && /\.pbank$/i.test(files[0].name)){
    const f=files[0],n=new DataView(await f.slice(0,4).arrayBuffer()).getUint32(0);
    if(n>4000000||4+n>f.size)throw Error('Invalid mobile bank');
    let pos=4+n;
@@ -62,7 +88,7 @@ const MobileBanks=(()=>{
   const sfz=entries.filter(([k])=>/\.sfz$/i.test(k));
   const sounds=entries.filter(([k])=>/\.(wav|flac|aiff?|mp3|m4a)$/i.test(k));
   if(!sounds.length)throw Error('Select audio files with the SFZ, or import a .pbank.');
-  if(!files[0].webkitRelativePath&&!/\.pbank$/i.test(files[0].name)){
+  if(!dir&&!files[0].webkitRelativePath&&!/\.pbank$/i.test(files[0].name)){
    name=prompt('Name this sample bank',stem((sfz[0]||sounds[0])[0]))?.trim();if(!name)return false;
   }
   const id=Date.now()+'-'+Math.random().toString(36).slice(2),bankList=[],used=new Map(),warnings=[];
@@ -93,24 +119,44 @@ const MobileBanks=(()=>{
   }
   if(!bankList.length)throw Error(warnings[0]||'Use note names such as F4.wav or MIDI numbers such as 65.wav.');
   const selected=new Set(bankList.flatMap(b=>b.rows.map(r=>r[0])));
-  const bytes=[];
-  for(const [key,ref] of used)if(selected.has(ref))bytes.push([ref,await paths.get(key).arrayBuffer()]);
-  const all=await read('banks');let label=name;
-  for(let n=2;all.some(b=>b.label===label);n++)label=name+' ('+n+')';
-  await change((banks,audio)=>{
-   for(const [ref,data] of bytes)audio.put(data,ref);
-   banks.put({id,label,banks:bankList,keys:[...selected],warnings},id)
-  });
-  return true
+  // Persist file handles for linked banks. Only Import reads every waveform here.
+  const items=[];
+  for(const [key,ref] of used)if(selected.has(ref)){
+   const file=paths.get(key);
+   items.push([ref,dir||session ? file : await file.arrayBuffer()]);
+  }
+  const all=[...await read('banks'),...sessions.values()];
+  const title=name+(dir?' · Linked':session?' · Session':'');
+  let label=previous?.label||title;
+  for(let n=2;all.some(b=>b.id!==previous?.id && b.label===label);n++)label=title+' ('+n+')';
+  const record={id:previous?.id||id,label,banks:bankList,keys:[...selected],warnings,dir,session};
+  if(session){
+   for(const [ref,file] of items)temporary.set(ref,file);
+   sessions.set(id,record);
+  }else{
+   // Replace the previous index only after the new folder scanned successfully.
+   await change((banks,audio)=>{
+    previous?.keys.forEach(key=>audio.delete(key));
+    for(const [ref,data] of items)audio.put(data,ref);
+    banks.put(record,record.id);
+   });
+  }
+  return record.id;
+ }
+ async function audio(id){
+  const file=temporary.get(id) || await read('audio',id);
+  if(file instanceof ArrayBuffer)return file;
+  return (file.kind==='file'?await file.getFile():file).arrayBuffer();
  }
  async function catalog(){
-  const list=await read('banks');
+  const list=[...await read('banks'),...sessions.values()];
   return {folders:list.map(b=>b.label),banks:list.flatMap((b,folder)=>b.banks.map(item=>({...item,folder}))),warnings:list.flatMap(b=>b.warnings).slice(0,3),list}
  }
  async function remove(item){
   if(!item||!confirm('Remove '+item.label+' from this browser? Your original files will stay in place.'))return false;
+  if(item.session){sessions.delete(item.id);item.keys.forEach(k=>temporary.delete(k));return true}
   await change((banks,audio)=>{banks.delete(item.id);item.keys.forEach(k=>audio.delete(k))});
   return true
  }
- return {catalog,add,remove,audio:id=>read('audio',id)}
+ return {catalog,add,link,remove,audio}
 })();

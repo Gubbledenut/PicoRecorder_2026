@@ -1,4 +1,4 @@
-# PicoRecorder Configurator 1.0.0
+# PicoRecorder Configurator 1.1.0
 
 A recorder-only web app with built-in **1740 Traverso**, local sample import and offline playback. It runs separately from the Mac Local Configurator and the shared OpenPipe Configurator.
 
@@ -12,9 +12,13 @@ A recorder-only web app with built-in **1740 Traverso**, local sample import and
 
 ## Personal recordings
 
-Choose **Import folder** for a simple SFZ bank with its audio files, or **Import files** for labelled recordings such as F4.wav or 65.wav. Import the folder containing all referenced subfolders. SFZ includes, macros and advanced sampler features are unsupported. Decoding depends on browser support. Choose **Configurator sounds** under Source to return to the built-in banks.
+**Link folder** reads an original folder and its subfolders with read-only access. Choose a dedicated sample folder. The browser remembers file handles and mapping data, while the selected bank is decoded into memory for playback. It does not store a second audio library. Use **Reconnect / rescan** to grant access again or pick up edits. **Unlink folder** removes the reference and leaves the files untouched.
 
-The browser stores copies in IndexedDB on this device. The app does not upload them or edit the originals. Import again after editing the source recordings. Removing a bank, clearing site data or browser storage eviction can remove these copies. Keep the originals.
+When persistent linking is unavailable, **Use folder for session** or **Use files for session** reads the selection until you close or reload the page. On iPhone, open the published page in Web MIDI Browser and permit SysEx. Folder selection depends on the browser and file provider.
+
+For a separate offline copy, choose **Import folder** for a simple SFZ bank with its audio files, or **Import files** for labelled recordings such as F4.wav or 65.wav. Import the folder containing all referenced subfolders. SFZ includes, macros and advanced sampler features are unsupported. Decoding depends on browser support. Choose **Configurator sounds** under Source to return to the built-in banks.
+
+For imports, the browser stores copies in IndexedDB on this device. The app does not upload them or edit the originals. Import again after editing the source recordings. Removing a bank, clearing site data or browser storage eviction can remove these copies. Keep the originals.
 
 Wait for **Offline ready** before disconnecting. Install the app from Chrome where supported. Open it again at the same address in the same browser profile. MIDI and Bluetooth support depend on the device and browser.
 

@@ -332,6 +332,7 @@ window.localPlayer=(()=>{
     if(builtin){status.textContent="1740 Traverso is the default. Connect your recorder and turn on Speaker to play.";if(recorderActive)playRecorder();return;}
     const selected=bank.value==="" ? null : library.banks[Number(bank.value)];
     if(!selected){status.textContent="No playable banks here. Choose another folder.";return;}
+    const source=library.list[selected.folder];
     const {rows}=selected;
     const ids=[...new Set(rows.map(r=>r[0]))];
     const buffers=new Map(), meters=new Map();
@@ -349,6 +350,8 @@ window.localPlayer=(()=>{
     count=ids.length;
     status.textContent="Loading recordings…";
     try{
+      if(source.dir && await source.dir.queryPermission({mode:"read"})!=="granted")
+        throw Error("Permission required");
       await Promise.all(Array.from({length:2},worker));
       if(token!==epoch)return;
       const trim=matchBank(rows,meters);
@@ -358,12 +361,15 @@ window.localPlayer=(()=>{
       status.textContent=count+" recordings ready · Bank gain "+db+" dB. Amber note names use pitch-shifted samples.";
       if(speakerOn && (recorderActive || deviceState))renderLive();
     }catch{
-      if(token===epoch){++epoch;status.textContent="Could not decode this bank. Check file format and folder access.";}
+      if(token===epoch){++epoch;status.textContent=source.dir?"Check the folder and audio format, then choose Reconnect / rescan.":"Could not decode this bank. Check file format and folder access.";}
     }
   }
   function choose(label){
     bank.replaceChildren();
     const i=Number(folder.value);
+    const linked=!!library.list[i]?.dir;
+    el("rescan").hidden=!linked;
+    el("remove").textContent=linked?"Unlink folder":"Remove bank";
     el("remove").disabled=i<0;
     if(i<0)bank.add(new Option("Built-in sets","builtin"));
     library.banks.forEach((b,j)=>{if(b.folder===i)bank.add(new Option(b.label,j));});
@@ -374,27 +380,49 @@ window.localPlayer=(()=>{
   async function refresh(action,files){
     el("manage").disabled=true;
     el("message").textContent="Reading device library…";
+    let target;
     try{
-      if(action==="add" && !await MobileBanks.add(files)){el("message").textContent="";return}
+      if(action==="add" || action==="session")target=await MobileBanks.add(files,{session:action==="session"});
+      if(action==="link" || action==="rescan")target=await MobileBanks.link(action==="rescan"?library.list[folder.value]:null);
+      if(target===false){el("message").textContent="";return}
       if(action==="remove" && !await MobileBanks.remove(library.list[folder.value])){el("message").textContent="";return}
       library=await MobileBanks.catalog();
       const [path,label,s,mode]=JSON.parse(localStorage.getItem("prc-choice")||"[]");
       folder.replaceChildren(new Option("Configurator sounds",-1));
       library.folders.forEach((p,i)=>folder.add(new Option(p,i)));
       const index=library.folders.indexOf(path);
-      folder.value=action==="add"?library.folders.length-1:index;
+      folder.value=target?library.list.findIndex(item=>item.id===target):index;
       if(action==="library" && mode==="relative-pitch" && index>=0)chanterDelta=Number(s)||0;
-      restorePitch=chanter ? chanterDelta : action==="library" && mode==="preset-65" && index>=0 ? Number(s) : 0;
+      restorePitch=action==="rescan"?Number(shift.value):chanter ? chanterDelta : action==="library" && mode==="preset-65" && index>=0 ? Number(s) : 0;
       el("message").textContent=library.warnings.join(" · ");
       choose(action==="add"?"Alto · Sustain":label||"Alto · Sustain");
     }catch(e){
-      el("message").textContent="Library: "+e.message;
+      el("message").textContent=e.name==="AbortError"?"":"Library: "+e.message;
+      if(action==="link" && ["NotSupportedError","SecurityError","DataCloneError"].includes(e.name))sessionPicker();
       if(!library){library={folders:[],banks:[],list:[]};folder.replaceChildren(new Option("Configurator sounds",-1));choose()}
     }finally{el("manage").disabled=false}
   }
   folder.onchange=()=>{shift.value="0";choose("Alto · Sustain");};
   bank.onchange=()=>{shift.value="0";load();};
   shift.onchange=()=>{reset();syncPitch();remember();if(recorderActive)playRecorder();};
+  const sessionInput=document.getElementById("pick-session");
+  function sessionPicker(){
+    const folderOK="webkitdirectory" in sessionInput;
+    if(folderOK)sessionInput.webkitdirectory=true;
+    el("link").textContent=folderOK?"Use folder for session":"Use files for session";
+    el("access").textContent="Read originals without saving audio copies. Select again when you reopen the app.";
+    el("link").onclick=()=>sessionInput.click();
+    sessionInput.onchange=()=>{
+      const files=Array.from(sessionInput.files);sessionInput.value="";
+      if(files.length)refresh("session",files);
+    };
+  }
+  el("link").hidden=false;
+  el("rescan").onclick=()=>refresh("rescan");
+  if(typeof window.showDirectoryPicker==="function"){
+    el("access").textContent="Link a folder to play its originals without copying audio. Reconnect or rescan after editing files.";
+    el("link").onclick=()=>refresh("link");
+  }else sessionPicker();
   for(const [btn,id] of [["add","pick-files"],["scan","pick-folder"]]){
     const picker=document.getElementById(id);
     if(btn==="scan" && !("webkitdirectory" in picker))el(btn).hidden=true;
