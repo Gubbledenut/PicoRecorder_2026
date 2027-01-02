@@ -4,6 +4,10 @@
 
 Versions vary by board. Check the [board table](README.md#boards-and-wiring) before choosing a sketch.
 
+## 16.7 · ESP32-S3-Zero
+
+USB and BLE MIDI only. Removes the DAC, local samples, audio pots and audio library dependency. Adds saved electrode trims, live sensor readings, noise correction, thumb release, flattement, paired pitch resets and Single Hole bell fallback. The optional joystick uses GPIO1 and GPIO2 independently of motion.
+
 ## 16.6 · Pico 2 W
 
 Adds live electrode levels, individual sensitivity trims, noise correction, thumb release controls, flattement and remote calibration in both MIDI Configurators. Sensor defaults save separately. The DAC stays on GP2 and GP3.

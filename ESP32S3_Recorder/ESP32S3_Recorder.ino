@@ -1,5 +1,5 @@
 /*
- * PicoRecorder ESP32-S3 Zero v16.1 | USB + BLE MIDI and optional headphones
+ * PicoRecorder ESP32-S3 Zero v16.7 | USB + BLE MIDI
  * Based on Pico2w_Wireless 15.16 and the RF Plus switch matrix.
  * Original Teensycorder © 2020 Michael Koopman, KOOP Instruments
  * https://www.koopinstruments.com/instrument-projects/teensycorder
@@ -28,32 +28,12 @@
 // 0 = use v15.15 timing for comparison. First attacks are unchanged.
 #define FILTER_HIGH_NOTES 1
 
-// 2. LOCAL HEADPHONE AUDIO | Adafruit TLV320DAC3100, Traverso samples.
-// 1 = Run DAC alongside MIDI. MIDI continues if DAC detection fails.
-// 0 = Skip the DAC. Play via USB or Bluetooth MIDI. Both pots are ignored.
-#define USE_DAC 0
-
-// 3. AUDIO CONTROLS | Set 0 unless BOTH 10k linear pots are wired.
-// 1 = Master scales both voices. Drone pot scales only Drone Hold.
-// 0 = No pot readings. Full master and half drone, subject to the DAC volume limit.
-// Start at low volume. Assign Drone Hold to a programmable switch to use it.
-#define USE_AUDIO_POTS 0
-
-// 4. OPTIONAL THUMB JOYSTICK | GPIO1 X and GPIO2 Y, 3.3 V only.
+// 2. OPTIONAL THUMB JOYSTICK | GPIO1 X and GPIO2 Y, 3.3 V only.
 // 0 = absent (default). 1 = wired, calibrate and enable in Configurator.
-// Shares the pot pins. DAC with fixed levels and motion remain available.
 #define USE_JOYSTICK 0
 #if USE_JOYSTICK != 0 && USE_JOYSTICK != 1
 #error "Set USE_JOYSTICK to 0 or 1"
 #endif
-#if USE_JOYSTICK && USE_AUDIO_POTS
-#error "GPIO1/2 are shared. Choose joystick OR audio pots."
-#endif
-
-#if (USE_DAC != 0 && USE_DAC != 1) || (USE_AUDIO_POTS != 0 && USE_AUDIO_POTS != 1)
-#error "Accessory options must be 0 or 1"
-#endif
-
 #if !defined(ARDUINO_WAVESHARE_ESP32_S3_ZERO) || ARDUINO_USB_MODE != 0 || ARDUINO_USB_CDC_ON_BOOT || ARDUINO_USB_MSC_ON_BOOT || ARDUINO_USB_DFU_ON_BOOT
 #error "Select Waveshare ESP32-S3-Zero, USB-OTG (TinyUSB), CDC/MSC/DFU on boot disabled."
 #endif
@@ -62,11 +42,9 @@
 #include <USBCDC.h>
 #include <esp32-hal-tinyusb.h>
 #include "BleMidi.h"
-#include "RecorderAudio.h"
 #include <Wire.h>
 uint32_t touchClock=100000;
-bool dacOK=false, padsOK=false;
-uint8_t volumePct=65;
+bool padsOK=false;
 
 #include <EEPROM.h>
 #include <Adafruit_MPR121.h>
@@ -159,7 +137,13 @@ bool lastButtonState[9] = {HIGH, HIGH, HIGH, HIGH, HIGH, HIGH, HIGH, HIGH, HIGH}
 // --- MIDI & Instrument State ---
 constexpr uint8_t midiChannel = 1;
 int baseNote        = 60; // C4 (Tenor/Soprano transposition via octave buttons)
-int transpose       = 0;
+int transpose=0, octaveSteps=0, semitoneSteps=0;
+void shiftPitch(int i){
+  int step=i%2 ? -1 : 1;
+  if(i<2)octaveSteps=constrain(octaveSteps+step,-5,5);
+  else semitoneSteps=constrain(semitoneSteps+step,-60,67);
+  transpose=constrain(12*octaveSteps+semitoneSteps,-60,67);
+}
 int currentNote     = -1;
 bool isBlowing      = false;
 int lastCC2         = -1;
@@ -330,7 +314,8 @@ void both(uint8_t status,uint8_t a,uint8_t b){
 }
 void sendDualNoteOn(uint8_t note,uint8_t velocity){both(0x90,note,velocity);}
 void sendDualNoteOff(uint8_t note){both(0x80,note,0);}
-uint8_t modWheel=0,joyExpression=127,joyVolume=127;
+uint8_t modWheel=0;
+int flutterBend=0;
 int combinedBend=0;
 int manualBend=0,motionBend=0;
 uint8_t manualCC[128]={};
@@ -341,13 +326,11 @@ void sendDualCC(uint8_t controller,uint8_t value){
   if(controller==7||controller==11)value=(int(value)*(127+motionCC[controller])+63)/127;
   else if(motionCC[controller]>value)value=motionCC[controller];
   if(controller==1)modWheel=value;
-  if(controller==7)joyVolume=value;
-  if(controller==11)joyExpression=value;
   both(0xb0,controller,value);
 }
 void sendDualPitchBend(int offset){
   manualBend=offset;
-  int v=constrain(8192+offset+motionBend,0,16383);
+  int v=constrain(8192+offset+motionBend+flutterBend,0,16383);
   combinedBend=v-8192;
   both(0xe0,v&127,v>>7);
 }
@@ -357,7 +340,7 @@ void sendDualProgramChange(uint8_t program){both(0xc0,program,0);}
 bool touchOnly = START_IN_TOUCH;
 // The default is independent of the saved profile in pre-existing recorder settings.
 constexpr uint8_t STARTUP_PROFILE=0; // Double Hole Recorder. All twelve electrodes remain active.
-// Fingering time equivalents at 44.1 kHz. I2S buffers remain independent.
+// Fingering time equivalents at 44.1 kHz.
 constexpr int sampleCounts[]={32,48,64,128,256};
 constexpr int legacyMs[]={1,1,2,3,6};
 constexpr uint32_t responseUs(int i){return (sampleCounts[i]*1000000u+22050u)/44100u;}
@@ -372,15 +355,18 @@ int rest[12], drops[12];
 uint16_t activePads = 0;
 uint32_t padReadErrors = 0;
 
-// Filter each electrode separately, before looking up a fingering.
-// No blocking delay. A firm attack is accepted on its first scan.
+#include "SensorSettings.h"
+int noiseTrim[12]={};
+int padTrigger(int i){
+  return constrain(touchLevel+(Sensors::cfg[i]-20)+(Sensors::cfg[12]?noiseTrim[i]:0),3,40);
+}
 struct TouchFilter {
   uint8_t count[12] = {};
   uint32_t lowSince[12] = {};
   uint32_t lastGood = 0;
   bool valid = false;
 
-  uint16_t update(uint16_t mask, const int *signal, int threshold, uint32_t now) {
+  uint16_t update(uint16_t mask, const int *signal, uint32_t now) {
     lastGood=now;
     valid=true;
     // In Touch mode loss of the last contact bypasses the note filter.
@@ -392,16 +378,19 @@ struct TouchFilter {
     for(int i=0;i<12;i++){
       const uint16_t bit=1u<<i;
       const int level=signal[i];
+      const int threshold=padTrigger(i);
+      const int release=max(0,threshold-(i<2?Sensors::cfg[13]:2));
       if(mask & bit){
         // A clean lift takes two low scans. Allow marginal contacts
         // more recovery time, but always release on sustained low input.
-        if(level>threshold-2) count[i]=0;
+        if(level>release) count[i]=0;
         else {
           if (!count[i]) lowSince[i]=now;
           if (count[i]<4) ++count[i];
-          const bool clean = level<=threshold-4 || level<=0;
-          const uint32_t guardUs = guarded ? (clean ? 10000u : 16000u) :
+          const bool clean = level<=release-2 || level<=0;
+          uint32_t guardUs = guarded ? (clean ? 10000u : 16000u) :
                                    sparse ? (clean ? 7000u : 11000u) : 0u;
+          if(i<2)guardUs=max(guardUs,uint32_t(Sensors::cfg[14])*1000u);
           if (count[i] >= (clean ? 2 : 4) && uint32_t(now-lowSince[i]) >= guardUs) {
             mask &= ~bit;
             count[i]=0;
@@ -451,7 +440,7 @@ uint16_t readPads() {
     int value = filtered[2*i] | (filtered[2*i+1] << 8);
     drops[i] = (baseline[i] << 2) - value - rest[i];
   }
-  activePads=padFilter.update(activePads,drops,touchLevel,micros());
+  activePads=padFilter.update(activePads,drops,micros());
   return activePads;
 }
 
@@ -483,18 +472,23 @@ void calibrateTouchPads() {
     if (usbSerial) usbSerial.println("MPR121 missing at 0x5A. Check GPIO8 SDA and GPIO9 SCL.");
     return;
   }
-  padsOK=true;
+  isBlowing=false;
   touchClock=400000; Wire.setClock(touchClock);
   delay(1200);
-  int sums[12] = {};
+  int sums[12] = {}, peak[12] = {};
   for (int sample = 0; sample < 32; ++sample) {
-    for (int i = 0; i < 12; ++i) sums[i] += padSignal(i);
+    for (int i = 0; i < 12; ++i) {
+      const int v=padSignal(i);
+      sums[i]+=v;
+      if(!sample || v>peak[i]) peak[i]=v;
+    }
     delay(10);
   }
   for (int i = 0; i < 12; ++i)
     rest[i] = (sums[i] + (sums[i] < 0 ? -16 : 16)) / 32;
-  activePads = 0;
-  isBlowing = false;
+  // Raise a noisy pad by at most two counts, independent of the saved global level.
+  for(int i=0;i<12;i++) noiseTrim[i]=constrain(peak[i]-rest[i]-3,0,2);
+  padsOK = true;
 }
 
 int lastPressure = 0;
@@ -581,6 +575,37 @@ void configureRecorder(bool ble,const uint8_t *d,size_t length){
     const uint8_t header[]={0xf0,0x7d,0x4f,0x50,0x26,1};
     if (length<10 || memcmp(d,header,6) || d[length-1]!=0xf7) return;
     uint8_t cmd=d[6], result=0;
+    // Optional sensor extension. No unsolicited messages or changes to PC9..13.
+    if(cmd>=46 && cmd<=51 && d[8]=='S'){
+      const bool write=cmd==47 || cmd==48;
+      if(length!=(write?10+Sensors::N:10))return;
+      uint8_t frame[35]={240,125,79,80,38,1,uint8_t(cmd|64),d[7],'S',0};
+      if(cmd==49){
+        if(!padsOK || !padFilter.valid) frame[9]=4;
+        for(int i=0;i<12;i++){
+          frame[10+i]=constrain(drops[i],0,127);
+          frame[22+i]=padTrigger(i);
+        }
+        frame[34]=247;
+        replyTo(ble,frame,sizeof(frame));
+        return;
+      }
+      if(cmd!=46){
+        const uint8_t *next=write?d+9:Sensors::defaults;
+        if(isBlowing || droneActive || panicHeld || (cmd==50 && activePads))result=2;
+        else if(cmd==50){
+          calibrateTouchPads();
+          if(!padsOK)result=4;
+        }else if(!Sensors::valid(next))result=1;
+        else if((cmd==48 || cmd==51) && !Sensors::save(next))result=3;
+        else memcpy(Sensors::cfg,next,Sensors::N);
+      }
+      frame[9]=result;
+      memcpy(frame+10,Sensors::cfg,Sensors::N);
+      frame[10+Sensors::N]=247;
+      replyTo(ble,frame,11+Sensors::N);
+      return;
+    }
 #if USE_JOYSTICK
     if(cmd>=35 && cmd<=39 && d[8]=='J'){
       const bool write=cmd==36||cmd==37;
@@ -624,7 +649,7 @@ void configureRecorder(bool ble,const uint8_t *d,size_t length){
       return;
     }
     if (cmd==1 && length==10 && d[8]==7) {
-      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,16,1,0xf7};
+      const uint8_t info[]={0xf0,0x7d,0x4f,0x50,0x26,1,100,d[7],'P','C',13,16,7,0xf7};
       replyTo(ble,info,sizeof info);
       return;
     }
@@ -676,7 +701,7 @@ void pollMidi(){
 }
 
 void setup(){
-  manualCC[7]=manualCC[11]=joyVolume=joyExpression=127;
+  manualCC[7]=manualCC[11]=127;
   pinMode(resetPin,INPUT_PULLUP);
   USB.productName("PicoRecorder S3 USB");
   usbMidi.begin();
@@ -688,6 +713,7 @@ void setup(){
     delay(10);
   }
   EEPROM.begin(64);
+  Sensors::load();
   uint8_t saved[19]={};
   EEPROM.get(0, saved);
   if (saved[0]=='P' && (saved[1]==9 || saved[1]==11 ||
@@ -719,7 +745,6 @@ void setup(){
   delay(600);
 
   calibrateTouchPads();
-  if(USE_DAC) dacOK=beginRecorderAudio(false,-24);
   Motion::begin();
 }
 
@@ -736,9 +761,16 @@ int lookupNote(uint16_t touchedMask) {
   if (profile == 2) {
     if (touchedMask & F6_BOTH) touchedMask |= F6_BOTH;
     if (touchedMask & F7_BOTH) touchedMask |= F7_BOTH;
+    // Match the actual bell first. Fall back to the open note only if unassigned.
     for (const auto &entry : singleTable)
       if ((touchedMask & ~entry.either) == entry.closed)
         return baseNote + transpose + entry.semitone;
+    if (touchedMask & BELL) {
+      touchedMask &= ~BELL;
+      for (const auto &entry : singleTable)
+        if ((touchedMask & ~entry.either) == entry.closed)
+          return baseNote + transpose + entry.semitone;
+    }
     return -1;
   }
   // Ignore resting little-finger contacts except on pitch-sensitive families.
@@ -835,7 +867,6 @@ constexpr uint8_t AUX_PANIC = 10;
 uint8_t activeCCButtons = 0;
 
 void midiPanic() {
-  if(USE_DAC) setRecorderAudio(-1,0);
   Motion::clear();
 #if USE_JOYSTICK
   Thumb::release();
@@ -855,10 +886,11 @@ void midiPanic() {
   sendDualCC(65,0);
   sendDualCC(123,0); // All Notes Off
   sendDualCC(121,0); // Reset All Controllers
+  flutterBend=0;
   sendDualPitchBend(0);
   sendDualCC(1,0);
   sendDualCC(2,0);
-  manualCC[7]=manualCC[11]=joyVolume=joyExpression=127;
+  manualCC[7]=manualCC[11]=127;
 }
 
 void handleAux(uint8_t index, bool pressed) {
@@ -880,11 +912,11 @@ void handleAux(uint8_t index, bool pressed) {
   } else triggerAuxAction(mode,pressed);
 }
 
-void normalButton(int i,bool down) {
-  if(i<4) {
-    const int offsets[4]={12,-12,1,-1};
-    if(down) transpose=constrain(transpose+offsets[i],-60,67);
-  } else if(i<8 && !Motion::button(i-3,down)) handleAux((i-2)%4,down);
+uint8_t pendingPitch=0;
+uint32_t pitchTime[4]={};
+void applyPitchStep(int i) {
+  shiftPitch(i);
+  pendingPitch&=~(1u<<i);
 }
 void handleButtons() {
   static uint32_t changed[9]={};
@@ -900,15 +932,31 @@ void handleButtons() {
     const uint16_t bit=1u<<i;
     if(down)recordedButtonPress(i);
     if(i==8 && down) {
-      midiPanic(); panicHeld=0; transpose=0; sent=0;
+      midiPanic(); panicHeld=0; pendingPitch=0; octaveSteps=semitoneSteps=transpose=0; sent=0;
       locked=true; calibrateTouchPads();
       recordedButtonPress(i); return;
     }
     if(i==8) continue;
-    if(!down && (sent&bit)){normalButton(i,false); sent&=~bit;}
+    if(i<4){
+      if(locked)continue;
+      if(down){
+        if(lastButtonState[i^1]==LOW){
+          pendingPitch&=~(3u<<(i&2));
+          if(i<2)octaveSteps=0;
+          else semitoneSteps=0;
+          transpose=12*octaveSteps+semitoneSteps;
+        }else{
+          pendingPitch|=bit;
+          pitchTime[i]=now;
+        }
+      }else if(pendingPitch&bit)applyPitchStep(i);
+      continue;
+    }
+    if(!down && (sent&bit)){if(!Motion::button(i-3,false))handleAux((i-2)%4,false); sent&=~bit;}
     if(locked)continue;
-    if(down){normalButton(i,true);sent|=bit;}
+    if(down){if(!Motion::button(i-3,true))handleAux((i-2)%4,true);sent|=bit;}
   }
+  for(int i=0;i<4;i++)if((pendingPitch&(1u<<i)) && now-pitchTime[i]>=55)applyPitchStep(i);
   if(locked && lastButtonState[6] && lastButtonState[7] && lastButtonState[8])locked=false;
 }
 
@@ -1044,51 +1092,24 @@ void scanRecorder() {
 
 }
 
-// Two linear 10k pots between 3V3 and AGND. Set false for a build
-// without pots (master defaults to full and drone to half).
-
-constexpr int MASTER_PIN = 1, DRONE_PIN = 2;
-static int masterLevel = 1024, droneLevel = 512;
-
-static int readLevel(int pin, int previous, bool first) {
-  analogRead(pin); // discard first conversion after switching ADC inputs
-  const int raw = analogRead(pin);
-  const int filtered = first ? raw : (previous * 12 + raw + 2) / 4;
-  if (filtered <= 24) return 0;
-  if (filtered >= 4070) return 1024;
-  return (filtered + 2) / 4;
-}
-
-static void updateAudioPots() {
-  static uint32_t stamp = 0;
-  static bool first = true;
-  if (!USE_AUDIO_POTS || !dacOK) return;
-  const uint32_t now = millis();
-  if (!first && now - stamp < 5) return;
-  stamp = now;
-  masterLevel = readLevel(MASTER_PIN, masterLevel, first);
-  droneLevel = readLevel(DRONE_PIN, droneLevel, first);
-  analogRead(PRESSURE_PIN); // restore ADC1 before the next breath scan
-  first = false;
-}
 
 void loop() {
-  if(USE_DAC) serviceRecorderAudio();
   Motion::tick();
 #if USE_JOYSTICK
   Thumb::tick();
 #endif
   scanRecorder();
-#if USE_DAC
-  updateAudioPots();
-  const bool audible = dacOK && !panicMuted;
-  const int master = audible ? (masterLevel * volumePct + 50) / 100 : 0;
-  int expression=lastCC2;
-#if USE_JOYSTICK
-  expression=int32_t(lastCC2)*joyVolume*joyExpression/(127*127);
-#endif
-  setRecorderAudio(isBlowing ? currentNote : -1, expression,
-                   droneActive ? droneNote : -1, droneLevel, master);
-  serviceRecorderAudio();
-#endif
+  const int flutterPad=Sensors::cfg[15], flutterCents=Sensors::cfg[16];
+  if(flutterCents || flutterBend){
+    static uint32_t lastChange=0;
+    const int span=padTrigger(flutterPad)-2;
+    const int amount=constrain(drops[flutterPad]-1,0,span);
+    const bool open=isBlowing && padsOK && padFilter.valid && !(activePads & (1u<<flutterPad));
+    const int bend=open ? -(amount*flutterCents*8192L)/(200*span) : 0;
+    if(bend!=flutterBend && (!bend || millis()-lastChange>=8)){
+      flutterBend=bend;
+      lastChange=millis();
+      sendDualPitchBend(manualBend);
+    }
+  }
 }

@@ -9,13 +9,13 @@ MIDI Baroque recorder firmware for Raspberry Pi Pico 2 W, Seeed Studio XIAO and 
 | Board | Sketch | Version | Wiring |
 | --- | --- | --- | --- |
 | Raspberry Pi Pico 2 W · USB, BLE and Wi-Fi | [Pico2w_Recorder](Pico2w_Recorder/Pico2w_Recorder.ino) | 16.6 | [Motion, joystick and wiring](Pico2w_Recorder/README.md) |
-| XIAO nRF52840 Plus · USB and BLE | [PicoRFplus_Recorder](PicoRFplus_Recorder/PicoRFplus_Recorder.ino) | 16.3 | [Wiring and motion](PicoRFplus_Recorder/PicoRecorder-nRF52840-Plus-wiring.pdf) |
+| XIAO nRF52840 Plus · USB and BLE | [PicoRFplus_Recorder](PicoRFplus_Recorder/PicoRFplus_Recorder.ino) | 16.7 | [Wiring and motion](PicoRFplus_Recorder/PicoRecorder-nRF52840-Plus-wiring.pdf) |
 | XIAO RP2040 · USB | [PicoRP2040_Recorder](PicoRP2040_Recorder/PicoRP2040_Recorder.ino) | 14.2 | [Wiring](PicoRP2040_Recorder/XIAORecorder-wiring.pdf) |
-| Waveshare ESP32-S3-Zero · USB and BLE | [ESP32S3_Recorder](ESP32S3_Recorder/ESP32S3_Recorder.ino) | 16.1 | [Illustrated pinout](ESP32S3_Recorder/ESP32S3-Recorder-Pinout.pdf) |
+| Waveshare ESP32-S3-Zero · USB and BLE | [ESP32S3_Recorder](ESP32S3_Recorder/ESP32S3_Recorder.ino) | 16.7 | [Illustrated pinout](ESP32S3_Recorder/ESP32S3-Recorder-Pinout.pdf) |
 
 Keep each sketch and its companion files together. Open Wiring.h in the Arduino IDE tab list for the pinout. See the [Pico 2 W](Pico2w_Recorder/README.md), [XIAO nRF52840 Plus](PicoRFplus_Recorder/README.md), [XIAO RP2040](PicoRP2040_Recorder/README.md) or [ESP32-S3-Zero](ESP32S3_Recorder/README.md) build notes before compiling.
 
-The ESP32-S3-Zero runs USB and BLE MIDI together. It supports optional TLV320DAC3100 headphone audio. Wi-Fi is off. Follow its board guide for the USB settings and first upload.
+The ESP32-S3-Zero runs USB and BLE MIDI together. Use the Pico 2 W for optional TLV320DAC3100 headphone audio. Wi-Fi is off. Follow its board guide for the USB settings and first upload.
 
 ## PicoRecorder Configurator
 

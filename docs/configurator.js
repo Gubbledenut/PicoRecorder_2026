@@ -2104,12 +2104,13 @@ function recorderReply(event) {
       const s3Recorder=/PicoRecorder\s+S3\b/i.test(output?.name||"");
       picoDacKeys=!rfPlus && !s3Recorder && !/XIAO|2040/i.test(output?.name||"") &&
         (d[11]>16 || (d[11]===16 && d[12]>=3));
-      const pitchPairs=picoDacKeys || (rfPlus && (d[11]>16 || (d[11]===16 && d[12]>=3)));
+      const s3Sensors=s3Recorder && supportsBell;
+      const pitchPairs=picoDacKeys || s3Sensors || (rfPlus && (d[11]>16 || (d[11]===16 && d[12]>=3)));
       pc("oct-reset").hidden=pc("semi-reset").hidden=!pitchPairs;
       if(picoDacKeys && extendedSwitches)configureSwitches(true);
       if (s3Recorder ? d[11]>=16 : atLeast15(17)) joySend(35);
       const pico2w=/pico[ _-]*2[ _-]*w/i.test(output?.name||"");
-      sensorProbe=(rfPlus && (d[11]>16 || (d[11]===16 && d[12]>=2))) ||
+      sensorProbe=s3Sensors || (rfPlus && (d[11]>16 || (d[11]===16 && d[12]>=2))) ||
                   (pico2w && (d[11]>16 || (d[11]===16 && d[12]>=6)));
       motionProbe=s3Recorder ? d[11]>=16 :
         atLeast15(18) && (rfPlus || !/S3|XIAO/i.test(output?.name||""));

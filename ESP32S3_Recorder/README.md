@@ -1,12 +1,12 @@
-# PicoRecorder for Waveshare ESP32-S3-Zero · v16.1
+# PicoRecorder for Waveshare ESP32-S3-Zero · v16.7
 
-Separate recorder port of Pico2w_Wireless v15.16. USB MIDI and BLE MIDI run together on channel 1. Wi-Fi is off. The offline OpenPipe Configurator can play Traverso. Standalone headphones require the optional Adafruit TLV320DAC3100. No OpenPipe Arduino library is needed.
+USB and Bluetooth MIDI run together on channel 1. Use PicoRecorder Configurator or an external MIDI instrument for sound. Wi-Fi is off. The Pico 2 W is the recorder with onboard DAC support.
 
 [Illustrated pinout](ESP32S3-Recorder-Pinout.pdf) · [RF Plus wiring cross-reference](Wiring.h) · [Sketch](ESP32S3_Recorder.ino)
 
 ## Optional thumb joystick
 
-Leave `USE_JOYSTICK 0` when no joystick is fitted. For the passive COM-09426, disconnect power and remove both audio pot connections from GPIO1/2. The DAC can still be used with fixed levels. All nine switches, breath and motion keep their wiring.
+Leave `USE_JOYSTICK 0` without a joystick. For the passive COM-09426, disconnect power and remove any old potentiometer wiring from GPIO1 and GPIO2. All nine switches, breath and motion keep their wiring.
 
 Hold the nub facing you with the contacts along the bottom towards your chest. Read left to right.
 
@@ -19,10 +19,10 @@ Hold the nub facing you with the contacts along the bottom towards your chest. R
 
 Use 3.3 V only. No diodes are needed.
 
-1. Set `USE_JOYSTICK 1` and `USE_AUDIO_POTS 0` in the main sketch and upload.
+1. Set `USE_JOYSTICK 1` in the main sketch and upload.
 2. Connect by USB or BLE MIDI in Configurator **26.2.54** or later. Open **Thumb joystick**. The panel appears only when the sketch reports joystick support.
 3. Release the stick and all switches, stop playing and calibrate the centre. Enable the joystick and choose **Save joystick as default**. Calibration and assignments are stored separately from breath and motion settings.
-4. Hold a note. Left and right bend pitch, up adds modulation and down reduces expression. Invert an axis if needed. The browser or an external MIDI instrument handles bend and modulation. Onboard audio responds to expression and volume.
+4. Hold a note. Left and right bend pitch, up adds modulation and down reduces expression. Invert an axis if needed. The browser or an external MIDI instrument handles bend and modulation.
 
 ## Optional motion control
 
@@ -44,7 +44,7 @@ Motion sends MIDI controls. The onboard headphone player does not interpret cont
 
 ## First upload
 
-1. Install **esp32 by Espressif Systems 4.0.0**, **Adafruit MPR121**, **Adafruit BusIO** and **Adafruit TLV320 I2S**. Install the audio library even for MIDI only because Arduino compiles the companion audio source.
+1. Install **esp32 by Espressif Systems 4.0.0**, **Adafruit MPR121** and **Adafruit BusIO**. Use the complete v16.7 sketch folder so Arduino does not compile obsolete audio files from an older installation.
 2. Open ESP32S3_Recorder.ino with all companion files in the same folder. Select **Waveshare ESP32-S3-Zero**. Set USB Mode to **USB-OTG (TinyUSB)**. Disable **USB CDC On Boot**, **USB Firmware MSC On Boot** and **USB DFU On Boot**. Leave the standard 4 MB board partition scheme. The sketch registers USB MIDI and a serial port together before starting USB.
 3. Close Serial Monitor. With USB unplugged hold the board's **BOOT** button, connect the USB-C data cable, then release BOOT. Alternatively hold BOOT, tap RESET and release BOOT. Select the programming port and upload. If still in download mode, tap RESET with no switches held.
 4. Keep fingers off the pads for about three seconds at startup. Test the bare board first if desired. MIDI discovery runs even without the MPR121. Power off before attaching the sensor, then restart.
@@ -59,9 +59,9 @@ Use only pins **4 VIN (+5 V), 5 OUT and 6 GND** on the 5 V XGZP6847A with intern
 
 ## Play and save
 
-1. Open [Configurator](https://gubbledenut.github.io/openpipe-chanter-2026/). Select **Connect MIDI**, allow SysEx and select **PicoRecorder S3 USB**. For BLE select **PicoRecorder S3** using Connect Bluetooth on supported browsers or connect in macOS Audio MIDI Setup, then use Connect MIDI. Choose one route for playback.
+1. Open [PicoRecorder Configurator](https://gubbledenut.github.io/PicoRecorder_2026/). Select **Connect MIDI**, allow SysEx and select **PicoRecorder S3 USB**. For BLE select **PicoRecorder S3** using Connect Bluetooth on supported browsers or connect in macOS Audio MIDI Setup, then use Connect MIDI. Choose one route for playback.
 2. Turn the speaker on at low volume. Double Hole Recorder and Touch are the initial settings. All 12 electrodes remain fitted for the saved Original profile, Double Hole and Single Hole. The latter combines each lower pair in software. Test T1, T12 and 2 alone. The v15.16 contact guards are active.
-3. Check the nine switches in the monitor. SW1/2 shift octaves and SW3/4 shift semitones. SW5/6 start disabled, SW7 bends down and SW8 adds modulation. Assign SW5–8 as needed, including MIDI CC or Panic. Release all controls, drone and glide before applying or saving. Apply changes the session. Save as default keeps the setting after power-off.
+3. Check the nine switches in the monitor. SW1/2 shift octaves and SW3/4 shift semitones. Press SW1 and SW2 together to reset only octaves, or SW3 and SW4 together to reset only semitones. SW5/6 start disabled, SW7 bends down and SW8 adds modulation. Assign SW5–8 as needed, including MIDI CC or Panic. Release all controls, drone and glide before applying or saving. Apply changes the session. Save as default keeps the setting after power-off.
 4. For breath, choose the correct sensor in the sketch before compiling. Verify the divider before attaching GPIO10. With the sensor at rest select Breath, apply, then blow gently. Set onset just above the resting reading and full scale at a comfortable pressure. The ESP32 converts measured millivolts to the 0–4095 recorder scale. Save when satisfied.
 
 ## Build options in the main sketch
@@ -70,15 +70,17 @@ Use only pins **4 VIN (+5 V), 5 OUT and 6 GND** on the 5 V XGZP6847A with intern
 |---|---|---|
 | START_IN_TOUCH | 1 for Touch | 0 for Breath. Saved settings take priority |
 | PRESSURE_SENSOR | 2 for 5 V XGZP6847A | 1 for MPX5010GP |
-| FILTER_HIGH_NOTES | 1 for v15.16 | 0 for previous timing |
-| USE_DAC | 0 for MIDI only | 1 to detect the TLV320DAC3100 |
-| USE_JOYSTICK | 0 without joystick | 1 with joystick and both pots disconnected |
-| USE_AUDIO_POTS | 0 for fixed levels | 1 with both 10 kΩ linear controls fitted |
+| FILTER_HIGH_NOTES | 1 for extra filtering on sparse fingerings | 0 for lighter filtering |
+| USE_JOYSTICK | 0 without joystick | 1 with joystick on GPIO1 and GPIO2 |
 
-The DAC uses the small expansion pads. This pinout differs from the ESP32 OpenPipe chanter. With no pots, the master is fixed at the sketch limit and Drone Hold uses half level. With pots, start at minimum. Assign Drone Hold to a programmable button to hear the second voice. MIDI controller assignments are sent to external instruments. The onboard player renders Traverso notes, expression and the held voice. Mute browser audio when listening to the DAC.
+## Sensor calibration
+
+Open Sensor Calibration in PicoRecorder Configurator. Watch the twelve electrodes, adjust individual sensitivity and thumb release, then apply. Leave every pad clear to recalibrate. Save sensor defaults separately to keep them after power-off. Automatic noise correction starts on. Flattement starts off and uses MIDI pitch bend with a two-semitone receiver range.
+
+Single Hole Recorder gives assigned bell notes priority. Other fingerings retain their open-bell pitch when you touch the bell.
 
 ## References and credits
 
 [Board and pinout](https://docs.waveshare.com/ESP32-S3-Zero) · [XGZP6847A v2.8, page 3](https://cfsensor.com/wp-content/uploads/2026/09/XGZP6847A-Pressure-Sensor-V2.8.pdf) · [MPX5010](https://www.nxp.com/docs/en/data-sheet/MPX5010.pdf)
 
-Based on Michael Koopman's [Teensycorder](https://www.koopinstruments.com/instrument-projects/teensycorder) and the PicoRecorder project. BLE transport adapted from OpenPipe 2026 ESP32-S3, original OpenPipe by Xulio Coira / OpenPipe Labs. See LICENSE and ATTRIBUTION. Traverso recordings by Itai Weissman, Dgtal Revival, used with permission. Retain their credits.
+Based on Michael Koopman's [Teensycorder](https://www.koopinstruments.com/instrument-projects/teensycorder) and the PicoRecorder project. BLE transport adapted from OpenPipe 2026 ESP32-S3, original OpenPipe by Xulio Coira / OpenPipe Labs. See LICENSE and ATTRIBUTION.

@@ -22,7 +22,7 @@
 // 1 = move D2 row to D11 and D3 row to D12 BEFORE attaching stick.
 // X to A2, Y to A3. Use 3V3 and GND. See Wiring.h.
 // Calibrate and enable in Configurator 26.2.53 or later.
-#define USE_JOYSTICK 0
+#define USE_JOYSTICK 1
 #if USE_JOYSTICK != 0 && USE_JOYSTICK != 1
 #error "Choose 0 or 1 for USE_JOYSTICK"
 #endif

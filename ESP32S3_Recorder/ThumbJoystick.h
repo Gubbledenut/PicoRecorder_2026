@@ -103,8 +103,7 @@ void tick(){
       else if(a==Drone)triggerAuxAction(AUX_DRONE_HOLD,true);
       else if(a==Panic){midiPanic();return;}
       else if(a>=OctUp&&a<=SemiDown){
-        const int shift[]={12,-12,1,-1};
-        transpose=constrain(transpose+shift[a-OctUp],-60,67);
+        shiftPitch(a-OctUp);
       }
     }else if(value[i] && v<40){setControl(i,0);value[i]=0;}
   }

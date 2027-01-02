@@ -209,7 +209,7 @@ void fire(int which,uint32_t now){
   int a=cfg[10+which];if(!a)return;
   gesture=which+1;gestureTime=now;
   if(a==3||a==4){if(isBlowing){ornament=a;ornamentStart=now;}}
-  else transpose=constrain(transpose+(a==1?12:a==2?-12:a==5?1:-1),-60,67);
+  else shiftPitch(a==1?0:a==2?1:a==5?2:3);
 }
 float angle(float x){return x>180?x-360:x< -180?x+360:x;}
 void tick(){

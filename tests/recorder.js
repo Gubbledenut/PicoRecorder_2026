@@ -142,10 +142,11 @@ return (async () => {
   motionReset();
   joystickReset();
   for(const [name,minor,supported] of [["Pico 2W",5,false],["Pico 2W",6,true],
-      ["Pico 2W Wireless BLE MIDI",6,true],["PicoRecorder S3",6,false]]){
+      ["Pico 2W Wireless BLE MIDI",6,true],["PicoRecorder S3",6,false],["PicoRecorder S3",7,true],["PicoRecorder S3 USB",7,true]]){
     out.name=name;
     recorderVersionSequence=55;
     receive({target:{id:"in"},data:Uint8Array.from([...prefix,100,55,80,67,13,16,minor,247])});
+    if(name.includes("S3"))check(!picoDacKeys && pc("oct-reset").hidden===!supported && pc("semi-reset").hidden===!supported,"S3 paired resets without DAC");
     check(sensorProbe===supported && pc("sensors").hidden,"Pico pad support gated until sensor reply "+name);
     motionReset();joystickReset();sensorReset();
   }

@@ -1,6 +1,6 @@
 #pragma once
 /*
- * PicoRecorder ESP32-S3-Zero v16.1 | Wiring reference only.
+ * PicoRecorder ESP32-S3-Zero v16.7 | Wiring reference only.
  * Use GPIO numbers printed on the Waveshare board, NOT Arduino D aliases.
  * Power off before wiring. All grounds common. No 5 V on ESP32 GPIO.
  *
@@ -23,6 +23,7 @@
  * row 5     SW3 semitone +  SW4 semitone -
  * row 6     SW5 assignable  SW6 assignable
  * row 7     SW7 assignable  SW8 assignable
+ * SW1 + SW2 reset octave. SW3 + SW4 reset semitone.
  * Each path: column -> normally open switch -> diode -> row.
  * BAT85S or 1N4148, one per switch, band toward row. No ground on SW1-8.
  * SW9 is a separate normally open switch to GND, no diode.
@@ -40,18 +41,13 @@
  *                    +-- 15k -- GND
  * Use one divider only. Fit the 15k on the board for a removable sensor.
  *
- * Optional Adafruit TLV320DAC3100: VIN 5V, GND, SDA 8, SCL 9,
- * BCK 14, WSEL 15, DIN 16, RST 17 (small expansion pads).
- * Leave MCK and speaker terminals open. Use the headphone jack.
  * OPTIONAL THUMB JOYSTICK | COM-09426 passive analogue stick
  * Disconnect power. Nub facing you, contacts along the bottom towards
  * your chest. Read left to right. No diodes. Do not use 5 V.
  * 1 X -> GPIO1     2 supply -> 3V3     3 Y -> GPIO2     4 GND -> GND
- * USE_JOYSTICK 1, USE_AUDIO_POTS 0. Disconnect both pots first.
+ * Set USE_JOYSTICK 1. GPIO1 and GPIO2 are dedicated to the stick.
  * Leave GPIO10 for breath. No changes to switches or motion wiring.
  * With no joystick, leave USE_JOYSTICK 0.
  *
- * Two optional B10K pots: CW 3V3, CCW ground on each. Master wiper 1,
- * Drone Hold wiper 2. Leave USE_AUDIO_POTS at 0 without both pots.
  * GPIO3 unused. Leave USB 19/20 and onboard LED 21 alone.
  */
