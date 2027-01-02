@@ -8,8 +8,8 @@ class ChanterPreview {
         return response.json();
       });
     this.loading ??= Promise.all([
-      load("preview-samples.json"), load("traverso-1740.json"),
-    ]).then(([samples, traverso]) => {
+      load("preview-samples.json"), load("traverso-1740.json"), load("bressan-a440.json"),
+    ]).then(([samples, traverso, bressan]) => {
       this.samples = samples;
       this.fingerings = [];
       this.traverso = {
@@ -22,6 +22,8 @@ class ChanterPreview {
         drone: traverso.drone.pcm,
         droneRootHz: traverso.drone.rootHz,
       };
+      // The Bressan bank contains melody loops only. Share the optional Traverso drone.
+      this.bressan = {...this.traverso, notes:bressan.notes};
     }).catch(error => {
       this.loading = undefined;
       throw error;
@@ -73,7 +75,7 @@ class ChanterPreview {
       loops.push(Float32Array.from({length:size+taps}, (_,i) =>
         pcm[((i - taps/2 + 1) % size + size) % size] / 32768));
     };
-    for (const bank of [...this.samples.banks,this.traverso]) {
+    for (const bank of [...this.samples.banks,this.traverso,this.bressan]) {
       for (const [,pcm] of bank.notes) add(pcm);
       add(bank.drone);
     }
@@ -198,7 +200,7 @@ class ChanterPreview {
   }
 
   update(enabled, bankId, note, droneNote, touchOn, droneLevel = 35, useTraverso = false, expression = 1, bend = 0, melodyLevel = 0.27, smooth = false, mod = 0) {
-    const bank = bankId === 8 && useTraverso ? this.traverso : this.samples?.banks[bankId - 3];
+    const bank = bankId === 9 ? this.bressan : bankId === 8 && useTraverso ? this.traverso : this.samples?.banks[bankId - 3];
     const bankKey = bankId === 8 && useTraverso ? "traverso" : bankId;
     const playing = enabled && bank && note !== null;
     const noteKey = playing ? bankKey + ":" + note : "";

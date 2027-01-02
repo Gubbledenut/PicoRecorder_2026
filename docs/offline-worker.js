@@ -1,8 +1,9 @@
 const root=self.registration.scope;
 const prefix="picorecorder:"+root+":";
-const version=prefix+"1.15.5";
+const version=prefix+"1.15.5-bressan";
 const assets=[
   "app.webmanifest",
+  "bressan-a440.json",
   "ble-offline.js",
   "configurator.js",
   "fingering-charts/Picocorder_V8_fingering.svg",

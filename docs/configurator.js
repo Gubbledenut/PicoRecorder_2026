@@ -1764,8 +1764,8 @@ function updatePressure(pressure, onset, full) {
 }
 let recorderBreath = 0, recorderBend = 0;
 // Browser-only mixer. Never send these settings to the instrument.
-pc("bank").replaceChildren(...sampleBanks.map(id=>new Option(sampleLabel(id),String(id))));
-pc("bank").value="8";
+pc("bank").replaceChildren(new Option("Bressan Alto · A440","9"), ...sampleBanks.map(id=>new Option(sampleLabel(id),String(id))));
+pc("bank").value="9";
 pc("drone").replaceChildren(...seq(24,49).map(n=>new Option(pcNote(n),String(n))));
 pc("drone").value="48";
 function playRecorder() {
@@ -1774,13 +1774,13 @@ function playRecorder() {
   const mix = Number(pc("mix").value);
   const droneOn = mix > 0 && liveNote !== null && recorderBreath > 0 && !recorderPressureFault;
   const volume = Number(pc("volume").value);
-  // Pipe loops peak near full scale. Traverso peaks at 12000/32768.
+  // Pipe loops peak near full scale. Bressan and Traverso peak at 12000/32768.
   // Keep either melody below 0.60 peak before mixing in the drone.
   const level = recorderBreath / 127;
   const expression = recorderMode === 0 ? Math.pow(level, 0.4) : level;
   playPreview(speakerOn, bank, liveNote, droneOn ? Number(pc("drone").value) : 0,
     droneOn, mix, traverso, volume / 100 * expression * (joyGain*joyExpr/16129),
-    recorderBend, traverso ? 1.62 : 0.59, sampleRateChoice?.value === "android", joyMod);
+    recorderBend, (bank===9 || traverso) ? 1.62 : 0.59, sampleRateChoice?.value === "android", joyMod);
 }
 function recorderMixerLabels() {
   const muted = Number(pc("mix").value) === 0;

@@ -287,16 +287,16 @@ return (async () => {
   const play=(data,id="in")=>receive({target:{id},data});
   play([0x90,64,127]);
   check(pc("playing").textContent==="E4 · 64" && !pc("buttons").hidden,"V9 still displays MIDI notes");
-  check(preview.lastUpdate.join(",")==="true,8,64,0,false,0,true,0.75,0,1.62,false,0","Traverso with no drone");
-  check(pc("bank").options.length===6 && pc("mix").value==="0" && pc("mix-label").textContent==="Drone muted","Six banks, muted on connect");
+  check(preview.lastUpdate.join(",")==="true,9,64,0,false,0,false,0.75,0,1.62,false,0","Bressan with no drone");
+  check(pc("bank").options.length===7 && pc("mix").value==="0" && pc("mix-label").textContent==="Drone muted","Seven banks, muted on connect");
   pc("mix").value="32";pc("mix").listeners.input();
   check(preview.lastUpdate[3]===48 && preview.lastUpdate[4] && preview.lastUpdate[5]===32,"Optional C3 drone");
   pc("drone").value="50";pc("drone").listeners.change();
-  for(const id of [3,4,5,6,7,8]){
+  for(const id of [3,4,5,6,7,8,9]){
     pc("bank").value=String(id);pc("bank").listeners.change();
     const args=preview.lastUpdate;
     check(args[1]===id && args[2]===64 && args[3]===50 && args[4] && args[6]===(id===8) &&
-      args[9]===(id===8?1.62:0.59),"Bank change retains held melody and D3 drone");
+      args[9]===(id>=8?1.62:0.59),"Bank change retains held melody and D3 drone");
   }
   play([0x80,64,0]);
   check(!preview.lastUpdate[4],"Recorder note off stops drone");

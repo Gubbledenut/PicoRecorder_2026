@@ -329,7 +329,7 @@ window.localPlayer=(()=>{
     pc("mix").disabled=pc("drone").disabled=!builtin;
     syncPitch();
     remember();
-    if(builtin){status.textContent="1740 Traverso is the default. Connect your recorder and turn on Speaker to play.";if(recorderActive)playRecorder();return;}
+    if(builtin){status.textContent="Bressan Alto · A440 is the default. Connect your recorder and turn on Speaker to play.";if(recorderActive)playRecorder();return;}
     const selected=bank.value==="" ? null : library.banks[Number(bank.value)];
     if(!selected){status.textContent="No playable banks here. Choose another folder.";return;}
     const source=library.list[selected.folder];

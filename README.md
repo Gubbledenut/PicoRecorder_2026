@@ -19,11 +19,11 @@ The ESP32-S3-Zero runs USB and BLE MIDI together. It supports optional TLV320DAC
 
 ## PicoRecorder Configurator
 
-The recorder-only app opens with **1740 Traverso**. It also imports personal sample banks for browser playback. See the [app guide](docs/README.md) for offline use and hosting. Configurator 26.x references below refer to the shared OpenPipe app. PicoRecorder Configurator 1.15.5 shares its version number with Local Configurator 1.15.5-L.
+The recorder-only app opens with **Bressan Alto · A440** and offers **1740 Traverso** under Sample set. It also imports personal sample banks for browser playback. See the [app guide](docs/README.md) for offline use and hosting. Configurator 26.x references below refer to the shared OpenPipe app. PicoRecorder Configurator 1.15.5 shares its version number with Local Configurator 1.15.5-L.
 
 1. Connect the recorder by USB data cable. Open Configurator, choose **Connect MIDI**, allow MIDI and SysEx access and select your recorder.
 2. Choose **Touch** or **Breath** and apply the change. In Breath mode, blow while covering a fingering. In Touch mode, use the pads alone.
-3. Turn on the speaker to hear 1740 Traverso. Check **Playing** and expand **Fingering Chart** to see which pads are active.
+3. Turn on the speaker to hear Bressan Alto at A440. Check **Playing** and expand **Fingering Chart** to see which pads are active.
 4. Try the controls below. The recorder sends MIDI on channel 1.
 
 **Apply all changes** appears when recorder edits are pending. It sends them together for the current session. Use **Save as startup** to keep them after power-off.
@@ -86,4 +86,4 @@ For PicoRecorder, try **Android · 48 kHz** with either engine. It requests 48 k
 
 The Pico adaptation uses an MPR121 for touch sensing and adds USB and Bluetooth MIDI support on the Pico.
 
-OpenPipe 2026 is maintained by David Jacobs and builds on OpenPipe by Xulio Coira and OpenPipe Labs. The browser configurator uses Traverso recordings by Itai Weissman of [Dgtal Revival](https://www.dgtalrevival.com/), used with permission.
+OpenPipe 2026 is maintained by David Jacobs and builds on OpenPipe by Xulio Coira and OpenPipe Labs. The Bressan Alto samples come from [The Bate Collection, University of Oxford](https://www.bate.ox.ac.uk/soundfonts). The browser configurator uses Traverso recordings by Itai Weissman of [Dgtal Revival](https://www.dgtalrevival.com/), used with permission.
