@@ -323,7 +323,9 @@ window.localPlayer=(()=>{
     if((recorderActive || deviceState) && preview.context)preview.update(false,8,null,0,false,0,true);
     el("presets").disabled=false;
     const builtin=bank.value==="builtin";
-    document.querySelector('label[for="pc-bank"]').textContent=builtin?"Sample set":"Built-in set (inactive)";
+    el("bank-field").hidden=builtin;
+    pc("bank-control").hidden=!builtin;
+    status.hidden=builtin;
     el("level").hidden=builtin;
     pc("bank").disabled=!builtin;
     pc("mix").disabled=pc("drone").disabled=!builtin;

@@ -1,6 +1,6 @@
 const root=self.registration.scope;
 const prefix="picorecorder:"+root+":";
-const version=prefix+"1.15.5-bressan";
+const version=prefix+"1.15.5-layout1";
 const assets=[
   "app.webmanifest",
   "bressan-a440.json",

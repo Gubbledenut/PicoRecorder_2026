@@ -7,12 +7,12 @@ A recorder-only web app with built-in **Bressan Alto · A440** and **1740 Traver
 1. Open the [PicoRecorder Configurator](https://gubbledenut.github.io/PicoRecorder_2026/) in Chrome after the site has been published.
 2. Connect your recorder with a USB data cable. Select **Connect MIDI** and allow MIDI and SysEx. For Bluetooth, use a paired MIDI port or **Connect Bluetooth** where available.
 3. Only responding PicoRecorders appear in the device selector. Select yours if more than one is listed.
-4. Turn on **Speaker**. The default is **Bressan Alto · A440** with drone muted, Alto F4 and A4 at 440 Hz. Choose Touch or Breath on supported instruments.
+4. Turn on **Speaker**. The default is **Bressan Alto · A440** with drone muted, Alto F4 and A4 at 440 Hz. The connection line shows the active mode on supported instruments. Expand **Activation** to change Touch or Breath and choose **Apply** or **Set as default**.
 5. Select a preset to change the base pitch. Playback pitch follows supported octave and semitone switches. Tuning and imported banks affect browser playback only. Use the recorder panels for button assignments, fingerings, sensors and other settings supported by the connected firmware.
 
 ## Personal recordings
 
-**Link folder** reads an original folder and its subfolders with read-only access. Choose a dedicated sample folder. The browser remembers file handles and mapping data, while the selected bank is decoded into memory for playback. It does not store a second audio library. Use **Reconnect / rescan** to grant access again or pick up edits. **Unlink folder** removes the reference and leaves the files untouched.
+Expand **Import samples** in the local sample library to access the file and folder controls. **Link folder** reads an original folder and its subfolders with read-only access. Choose a dedicated sample folder. The browser remembers file handles and mapping data, while the selected bank is decoded into memory for playback. It does not store a second audio library. Use **Reconnect / rescan** to grant access again or pick up edits. **Unlink folder** removes the reference and leaves the files untouched.
 
 When persistent linking is unavailable, **Use folder for session** or **Use files for session** reads the selection until you close or reload the page. On iPhone, open the published page in Web MIDI Browser and permit SysEx. Folder selection depends on the browser and file provider.
 

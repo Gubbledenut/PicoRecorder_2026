@@ -1103,7 +1103,7 @@ function render() {
   if (recorderActive) {
     pc("model").textContent = recorderModel(output);
     const midiLabel = recorderTransport(output);
-    pc("output").textContent = midiLabel + (speakerOn ? " + browser audio" : "");
+    pc("output").textContent = midiLabel;
   }
   if(byId("op-pico")) byId("op-pico").hidden=!(connected && deviceState.variantId===15);
   firmware.hidden = !connected;
@@ -1304,7 +1304,7 @@ function recorderModel(item) {
 function markWifiRecorder(transport) {
   if (!output) return;
   wifiRecorderPorts.set(output.id,{transport,combined:combinedRadio});
-  pc("output").textContent = transport + (speakerOn ? " + browser audio" : "");
+  pc("output").textContent = transport;
   pc("model").textContent = recorderModel(output);
   renderPortOptions();
 }
@@ -1691,7 +1691,10 @@ function updatePitches() {
 let recorderMode, appliedConfig, appliedPreset, appliedExtra;
 function setRecorderMode(mode) {
   pc("mode-field").hidden = mode === undefined;
+  if (mode === undefined) pc("mode-field").open = false;
+  pc("active-mode").textContent = mode === undefined ? "" : mode === 1 ? " · Touch" : " · Breath";
   if (recorderMode === mode) return;
+  pc("pressure").textContent = "";
   recorderMode = mode;
   if (mode!==undefined && recorderProfile!==undefined)
     renderRecorderChart(recorderProfile,recorderMask,chartPressure);

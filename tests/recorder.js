@@ -432,9 +432,10 @@ return (async () => {
   pc("profile").value="0";
   writeRecorder(32);
   replyPC("in",0);
-  check(pc("mode-field").hidden,"Legacy mode unavailable");
+  check(pc("mode-field").hidden && !pc("active-mode").textContent,"Legacy mode unavailable");
   buttons(0,"in",4);
   check(!pc("mode-field").hidden && pc("mode").value==="0","Breath default");
+  check(pc("active-mode").textContent===" · Breath" && !pc("mode-field").open,"Collapsed Breath status");
   play([0x90,60,16]);
   check(preview.lastUpdate[7]>0.3,"Gentle breath lifts the attack");
   let previousLevel=0;
@@ -449,10 +450,12 @@ return (async () => {
   check(preview.lastUpdate[7]===0 && liveNote===null,"Breath release is silent");
   pc("mode").value="1";
   buttons(0,"in",4);
+  check(pc("active-mode").textContent===" · Breath","Pending Touch is not active");
   writeRecorder(33);
   const frame=sent.at(-1);
   check(frame.length===23 && frame[10]===11 && frame[21]===1 && frame[6]===33,"Save Touch after poll");
   replyPC("in",0);
+  check(pc("active-mode").textContent===" · Touch","Confirmed Touch status");
   updatePressure(0,218,1050);
   play([0x90,60,100]);
   check(preview.lastUpdate[7]===0.75*(100/127),"Touch retains its original level");

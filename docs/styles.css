@@ -105,9 +105,9 @@ header{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-
 .connection-controls #ports{display:flex;align-items:center;gap:.4rem}
 .connection-controls #ports label{white-space:nowrap;margin:0}
 .connection-controls #port{min-width:12rem}
-.connection-controls .drone-level{margin-left:auto}
-.connection-controls .drone-level label{font-size:.9rem;font-weight:400}
-.connection-controls .drone-level>div:first-of-type{display:flex;align-items:center;gap:.35rem}
+#pc-mixer .drone-level{margin-left:auto}
+#pc-mixer .drone-level label{font-size:.9rem;font-weight:400}
+#pc-mixer .drone-level>div:first-of-type{display:flex;align-items:center;gap:.35rem}
 .left-column,.right-column{min-width:0}
 #tonic-readouts{flex:1}
 .chart-preview{margin-top:.5rem}
@@ -117,7 +117,7 @@ header{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-
 .chart-hit{display:none}
 .chart-hit.matching{display:block}
 #chart-image{display:block;width:100%;height:auto;background:white}
-@media(max-width:41rem){.connection-controls .drone-level{margin-left:0}}
+@media(max-width:41rem){#pc-mixer .drone-level{margin-left:0}}
 
 #live-chart{padding:.4rem 0}
 #drone-level:disabled{opacity:.45}
@@ -153,32 +153,17 @@ body:has(#pc-panel:not([hidden])) {background:#101527}
 body:has(#pc-panel:not([hidden])) header {border:0;align-items:center;margin-bottom:.8rem}
 body:has(#pc-panel:not([hidden])) .header-title {display:flex;align-items:baseline;gap:1rem;flex-wrap:wrap}
 body:has(#pc-panel:not([hidden])) .configurator-version {color:#ffbf69;font-weight:700}
-.connection-panel:has(#pc-connection:not([hidden])) {
-  display:grid;grid-template-columns:1.1fr 1.36fr .94fr 1.37fr;
-  gap:.55rem 1.2rem;align-items:center;padding:1rem 1.4rem;
-  grid-template-areas:"label ports speaker bank" "mixer mixer mixer mixer" "device device mode mode" "message message pressure pressure";
-}
-.connection-panel:has(#pc-connection:not([hidden])) :is(.connection-controls,#pc-connection){display:contents}
-.connection-panel:has(#pc-connection:not([hidden])) #connection-title {grid-area:label;align-self:start;font-size:.96rem;margin:0}
-.connection-panel:has(#pc-connection:not([hidden])) .connection-buttons {grid-area:label;align-self:end;margin-top:1.6rem;display:grid;gap:.35rem}
-.connection-panel:has(#pc-connection:not([hidden])) .connection-buttons button{padding-inline:.3rem;font-size:.9rem}
-.connection-panel:has(#pc-connection:not([hidden])) #ports {grid-area:ports;display:grid;gap:.55rem;min-width:0}
-.connection-panel:has(#pc-connection:not([hidden])) #port {min-width:0}
-.connection-panel:has(#pc-connection:not([hidden])) #speaker {grid-area:speaker;align-self:end}
-.connection-panel:has(#pc-connection:not([hidden])) :is(label,button){margin:0;font-size:.95rem}
-.connection-panel:has(#pc-connection:not([hidden])) :is(select,button){min-height:2.35rem;min-width:0}
-#pc-bank-control{grid-area:bank;display:grid;gap:.35rem;min-width:0}
+#pc-bank-control{min-width:0}
 #pc-bank-control select,#pc-drone-control select{width:100%}
-#pc-mixer{grid-area:mixer;display:grid;grid-template-columns:1fr minmax(6rem,9rem) 1fr;gap:1.2rem;align-items:center}
+#pc-mixer{display:grid;grid-template-columns:1fr minmax(6rem,9rem) 1fr;gap:1.2rem;align-items:center}
 #pc-mixer .drone-level{min-width:0;margin:0}
 #pc-mixer input[type=range]{min-width:0;flex:1;width:100%}
 #pc-mixer .drone-level>div{min-height:2.35rem}
 #pc-mix-label.muted{color:#ffd38a}
-#pc-device {grid-area:device;font-weight:650;font-size:.92rem;overflow-wrap:anywhere}
-#pc-mode-field {grid-area:mode;display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
+#pc-device {font-weight:650;font-size:.92rem;overflow-wrap:anywhere}
+.mode-controls {margin:.75rem 0;display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
 #pc-mode {width:auto;flex:1;max-width:10rem;margin-right:auto}
-#pc-pressure {grid-area:pressure;text-align:right;font-size:.92rem;font-variant-numeric:tabular-nums}
-#pc-mode-result {grid-area:message}
+#pc-pressure {text-align:right;font-size:.92rem;font-variant-numeric:tabular-nums}
 #pc-pressure-warning,#pc-audio-status,.connection-panel:has(#pc-connection:not([hidden])) #status {grid-column:1/-1}
 #pc-audio-status {color:#ffd38a}
 #pc-connection p:empty,#pc-profile-result:empty {display:none}
@@ -217,21 +202,12 @@ body:has(#pc-panel:not([hidden])) .configurator-version {color:#ffbf69;font-weig
 #pc-cchelp,#pc-result {font-size:.88rem;color:#c5cfe7}
 #pc-result {display:inline-block;margin-left:.6rem}
 @media(max-width:62rem){
-  .connection-panel:has(#pc-connection:not([hidden])) {
-    grid-template-columns:1.1fr 1.25fr 1fr;
-    grid-template-areas:"label ports speaker" "device device bank" "mixer mixer mixer" "mode mode pressure" "message message message";
-  }
   #pc-panel .pc-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
   #pc-panel .pc-overview {grid-template-columns:1fr;gap:1rem}
 }
 @media(max-width:42rem){
-  .connection-panel:has(#pc-connection:not([hidden])) {
-    padding:.75rem;gap:.75rem;grid-template-columns:repeat(2,minmax(0,1fr));
-    grid-template-areas:"label label" "ports ports" "speaker bank" "mixer mixer" "device device" "mode mode" "pressure pressure" "message message";
-  }
-  .connection-panel:has(#pc-connection:not([hidden])) .connection-buttons {margin-top:1.7rem}
   #pc-pressure {text-align:left}
-  #pc-mode-field>* {flex:1 1 auto}
+  .mode-controls>* {flex:1 1 auto}
   #pc-mixer{grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
   #pc-drone-control{grid-column:1/-1;grid-row:2;display:flex;align-items:center;gap:.6rem}
   #pc-drone-control select{width:auto;flex:1}
@@ -426,3 +402,27 @@ body:not(.lc-chanter) .lc-chanter-only,body.lc-chanter .lc-recorder-only{display
 #fn-activity .pressed {background:#12634c;color:white}
 
 #chanter-layout,#warbl-panel,#op-pico,#firmware,.lc-chanter-only{display:none!important}
+
+/* Recorder connection and sample library */
+.connection-panel{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:.8rem}
+.connection-panel>*{grid-column:1/-1}
+.connection-panel #connection-title{grid-area:1/1;margin:0}
+.connection-panel .connection-controls,#pc-connection,.pr-row .connection-buttons{display:contents}
+#pc-device{grid-area:1/2;text-align:right}
+#pc-device::before{content:"";display:inline-block;width:.55rem;height:.55rem;background:#65dbac;border-radius:50%;margin-right:.5rem}
+.pr-row{display:flex;align-items:end;flex-wrap:wrap;gap:.65rem}
+.pr-row,#pc-connection>*:not(#pc-device){grid-column:1/-1}
+.connection-controls .pr-row #ports{order:-1;display:grid;flex:1 1 14rem;min-width:0;gap:.3rem}
+.pr-row #ports #port{min-width:0;width:100%}
+.pr-row :is(button,label){margin:0}
+#pc-mode-field,#lc-import{border-top:1px solid #66799c80;padding-top:.8rem}
+#lc-import{margin-top:1rem}
+:is(#pc-mode-field,#lc-import) summary{cursor:pointer;font-weight:650;color:#ffbf69}
+#pc-mixer{margin-top:.8rem}
+#pc-mixer input[type=range]{max-width:none}
+#lc-message:empty,.connection-panel #status:empty{display:none}
+@media(max-width:42rem){
+ #pc-device{grid-area:2/1/auto/-1;text-align:left}
+ .connection-controls .pr-row #ports{flex-basis:100%}
+ .pr-row button{flex:1 1 auto}
+}
